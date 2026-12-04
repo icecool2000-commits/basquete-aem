@@ -108,6 +108,7 @@ button:disabled{opacity:.5;cursor:default}
 .confirm-box form{display:flex;gap:8px}
 .am-bar{display:flex;gap:8px;flex-wrap:wrap}.am-bar button{flex:1 1 160px}
 .am-form label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted);flex:1 1 140px;min-width:0}
+.am-form label[hidden]{display:none}.am-form > label{flex:0 0 auto}
 .am-linha{display:flex;gap:8px;flex-wrap:wrap}.am-linha > *{flex:1 1 140px}
 .ag-dias{display:flex;flex-direction:column;gap:6px}
 .ag-dia{display:grid;grid-template-columns:minmax(96px,auto) 124px minmax(0,1fr);gap:8px;align-items:center;padding:6px 8px;border:1px solid var(--line);border-radius:12px}
@@ -325,9 +326,9 @@ footer{display:flex;justify-content:center;gap:12px;flex-wrap:wrap;font-size:13p
 
   <!-- TREINO -->
   <section id="p-treino">
-    <select id="sel-data" aria-label="Escolha o treino ou o amistoso"></select>
+    <select id="sel-data" aria-label="Escolha o treino, o rachão ou o amistoso"></select>
     <div class="am-bar" id="am-bar" hidden>
-      <button type="button" class="ghost" id="btn-novo-am">+ Lista de jogo amistoso</button>
+      <button type="button" class="ghost" id="btn-novo-am">+ Lista em outro dia (treino, rachão ou amistoso)</button>
       <button type="button" class="ghost" id="btn-edit-am" hidden>Editar amistoso</button>
     </div>
     <div class="am-bar" id="ag-bar" hidden><button type="button" class="ghost" id="btn-agenda">⚙ Dias e horários dos treinos</button></div>
@@ -342,8 +343,9 @@ footer{display:flex;justify-content:center;gap:12px;flex-wrap:wrap;font-size:13p
       <p class="sub" id="ag-quem" style="margin:0"></p>
     </form>
     <form class="confirm-box am-form" id="am-form" hidden>
-      <b id="am-form-tit">Novo jogo amistoso</b>
-      <label>Contra quem<input id="am-adv" maxlength="60" placeholder="Ex.: Basquete São José do Rio Pardo" required></label>
+      <b id="am-form-tit">Nova lista</b>
+      <label>O que é<select id="am-tipo"><option value="treino">Treino</option><option value="rachao">Rachão</option><option value="amistoso">Jogo amistoso</option></select></label>
+      <label id="am-adv-lb">Contra quem<input id="am-adv" maxlength="60" placeholder="Ex.: Basquete São José do Rio Pardo" required></label>
       <div class="am-linha">
         <label>Data<input id="am-data" type="date" required></label>
         <label>Horário<input id="am-hora" type="time" required></label>
@@ -353,7 +355,7 @@ footer{display:flex;justify-content:center;gap:12px;flex-wrap:wrap;font-size:13p
         <button type="submit" id="am-salvar">Criar lista</button>
         <button type="button" class="ghost" id="am-cancelar">Cancelar</button>
       </div>
-      <button type="button" class="danger" id="am-apagar" hidden>Apagar este amistoso</button>
+      <button type="button" class="danger" id="am-apagar" hidden>Apagar esta lista</button>
     </form>
     <p class="am-vs" id="am-vs" hidden></p>
     <div class="info">
@@ -632,6 +634,12 @@ const horaDe = id => ehAm(id) ? (amDe(id)||{}).hora || "--:--" : HORA(parse(id).
 const inicioDe = id => ehAm(id) ? new Date(dataDe(id)+"T"+horaDe(id)+":00-03:00") : inicio(id);
 const passouDe = id => ehAm(id) ? Date.now() >= inicioDe(id).getTime() : passou(id);
 const presRef = (id, k) => ehAm(id) ? doc(db,"aem_amistosos",id.slice(3),"aem_presencas",k) : doc(db,"aem_treinos",id,"aem_presencas",k);
+// listas em outro dia: tipo "treino" | "rachao" | "amistoso" (sem tipo = amistoso, como era antes)
+const TIPOS = {treino:"Treino", rachao:"Rachão", amistoso:"Jogo amistoso"};
+const tipoDe = id => (amDe(id)||{}).tipo || "amistoso";
+const ehExtra = id => ehAm(id) && tipoDe(id) !== "amistoso";
+const presExtras = () => presAm.filter(p=>ehExtra(p.dia) && amDe(p.dia));
+function presRk(){ return todas.map(p=>({...p, data:p.dia})).concat(presExtras().map(p=>({...p, data:amDe(p.dia).data}))); }
 
 // Horas que a lista fica aberta antes do treino (abre quando o treino anterior começa)
 const ABRE = {0:168}; // horas (recalculado da agenda)
@@ -687,13 +695,15 @@ function renderSelect(){
   });
   // amistosos (mais recentes primeiro)
   const ams = Object.entries(amistosos).sort((a,b)=>(b[1].data+b[1].hora).localeCompare(a[1].data+a[1].hora));
-  if (ams.length){
-    const g=document.createElement("optgroup"); g.label="Jogos amistosos";
-    ams.forEach(([id,a])=>{ const k="am:"+id, n=lista(k).length, o=document.createElement("option"); o.value=k;
-      o.textContent="🆚 "+(a.adv||"Amistoso")+" · "+curto(a.data)+" "+a.hora+(passouDe(k)?" · fechado":" · aberto")+(n?" · "+n+(n===1?" nome":" nomes"):"");
+  [["Treinos e rachões em outros dias", x=>(x[1].tipo||"amistoso")!=="amistoso"], ["Jogos amistosos", x=>(x[1].tipo||"amistoso")==="amistoso"]].forEach(([rot,f])=>{
+    const lst=ams.filter(f); if (!lst.length) return;
+    const g=document.createElement("optgroup"); g.label=rot;
+    lst.forEach(([id,a])=>{ const k="am:"+id, n=lista(k).length, o=document.createElement("option"); o.value=k;
+      const cab = (a.tipo||"amistoso")==="amistoso" ? "🆚 "+(a.adv||"Amistoso") : "🏀 "+TIPOS[a.tipo]+" · "+SEMANA[parse(a.data).getDay()];
+      o.textContent=cab+" · "+curto(a.data)+" "+a.hora+(passouDe(k)?" · fechado":" · aberto")+(n?" · "+n+(n===1?" nome":" nomes"):"");
       g.append(o); });
     sel.append(g);
-  }
+  });
   if (ehAm(atual) && amCarregou && !amDe(atual)) atual = prox;
   sel.value=atual;
 }
@@ -703,8 +713,8 @@ function localDe(dia){ if (ehAm(dia)) return (amDe(dia)||{}).local || ""; return
 
 function textoTreino(){
   const rows=lista(atual), loc=localDe(atual), a=amDe(atual);
-  const L=["🏀 *BASQUETE AEM* 🦈", a ? "📋 *LISTA DE PRESENÇA – JOGO AMISTOSO*" : "📋 *LISTA DE PRESENÇA – TREINO*",""];
-  if (a) L.push("🆚 *Basquete AEM x "+(a.adv||"a definir")+"*","");
+  const L=["🏀 *BASQUETE AEM* 🦈", a ? "📋 *LISTA DE PRESENÇA – "+(ehExtra(atual) ? TIPOS[tipoDe(atual)].toUpperCase() : "JOGO AMISTOSO")+"*" : "📋 *LISTA DE PRESENÇA – TREINO*",""];
+  if (a && !ehExtra(atual)) L.push("🆚 *Basquete AEM x "+(a.adv||"a definir")+"*","");
   L.push("📅 "+diaSemana(atual)+", "+br(dataDe(atual)),"⏰ Horário: "+horaDe(atual));
   if (loc) L.push("📍 Local: "+loc);
   L.push("","✅ *Confirmados ("+rows.length+"):*");
@@ -727,7 +737,8 @@ function renderTreino(){
   if (document.activeElement !== $("i-local")) $("i-local").value = loc;
   $("i-local-ro").hidden = isAdmin && !AM; $("i-local").hidden = !isAdmin || AM;
   // amistoso: adversário em destaque; organizador cria/edita
-  $("am-vs").hidden = !AM; if (AM) $("am-vs").textContent = "🆚 Jogo amistoso contra "+((a && a.adv) || "—");
+  $("am-vs").hidden = !AM; if (AM) $("am-vs").textContent = ehExtra(atual) ? "🏀 "+TIPOS[tipoDe(atual)]+" fora da agenda fixa" : "🆚 Jogo amistoso contra "+((a && a.adv) || "—");
+  $("btn-edit-am").textContent = ehExtra(atual) ? "Editar esta lista" : "Editar amistoso";
   $("am-bar").hidden = !isAdmin || !!amEditando; $("btn-edit-am").hidden = !AM;
   $("am-form").hidden = !isAdmin || !amEditando;
   const podeAg = isAdmin || isEditor;
@@ -739,7 +750,7 @@ function renderTreino(){
   $("past-note").hidden = !old;
   if (old){
     const futuro = !AM && Date.now() < abertura(atual).getTime();
-    $("past-note").textContent = AM ? "🔒 Lista fechada: as confirmações encerraram às "+horaDe(atual)+", no horário do jogo."+(isAdmin?" Como organizador, você ainda pode corrigir.":"") : futuro
+    $("past-note").textContent = AM ? "🔒 Lista fechada: as confirmações encerraram às "+horaDe(atual)+", no horário "+(ehExtra(atual) ? "marcado." : "do jogo.")+(isAdmin?" Como organizador, você ainda pode corrigir.":"") : futuro
       ? "🔒 A lista deste treino abre "+fmtQuando(abertura(atual))+"."
       : "🔒 Lista fechada: as confirmações encerraram às "+HORA(parse(atual).getDay())+", no horário do treino."+(isAdmin?" Como organizador, você ainda pode corrigir.":"");
   }
@@ -875,34 +886,37 @@ $("ag-form").addEventListener("submit", async ev=>{
 // criar / editar / apagar amistoso (organizador)
 function abrirAmForm(modo){
   amEditando = modo; const a = modo==="novo" ? null : amDe(atual);
-  $("am-form-tit").textContent = a ? "Editar jogo amistoso" : "Novo jogo amistoso";
+  $("am-tipo").value = a ? (a.tipo||"amistoso") : "treino"; ajustarTipo();
+  $("am-form-tit").textContent = a ? "Editar lista" : "Nova lista (qualquer dia, horário e local)";
   $("am-salvar").textContent = a ? "Salvar" : "Criar lista";
   $("am-adv").value = a ? a.adv||"" : ""; $("am-data").value = a ? a.data : proximoTreino(); $("am-hora").value = a ? a.hora : "10:00";
   $("am-local").value = a ? a.local||"" : (cfg.local || "AEM");
-  $("am-apagar").hidden = !a; renderTreino(); $("am-adv").focus();
+  $("am-apagar").hidden = !a; renderTreino(); ($("am-tipo").value==="amistoso" ? $("am-adv") : $("am-data")).focus();
 }
+function ajustarTipo(){ const am=$("am-tipo").value==="amistoso"; $("am-adv-lb").hidden=!am; $("am-adv").required=am; }
+$("am-tipo").onchange = ajustarTipo;
 $("btn-novo-am").onclick = ()=>abrirAmForm("novo");
 $("btn-edit-am").onclick = ()=>abrirAmForm(atual.slice(3));
 $("am-cancelar").onclick = ()=>{ amEditando=null; renderTreino(); };
 $("am-form").addEventListener("submit", async e=>{
   e.preventDefault();
-  const adv=$("am-adv").value.trim().replace(/\s+/g," "), data=$("am-data").value, hora=$("am-hora").value, local=$("am-local").value.trim();
-  if (!adv || !/^\d{4}-\d{2}-\d{2}$/.test(data) || !/^\d{2}:\d{2}$/.test(hora)){ toast("Preencha contra quem, data e horário."); return; }
+  const tipo=$("am-tipo").value, adv=tipo==="amistoso" ? $("am-adv").value.trim().replace(/\s+/g," ") : "", data=$("am-data").value, hora=$("am-hora").value, local=$("am-local").value.trim();
+  if ((tipo==="amistoso" && !adv) || !/^\d{4}-\d{2}-\d{2}$/.test(data) || !/^\d{2}:\d{2}$/.test(hora)){ toast(tipo==="amistoso" ? "Preencha contra quem, data e horário." : "Preencha data e horário."); return; }
   const id = amEditando==="novo" ? "am-"+Date.now().toString(36) : amEditando;
   const ini = new Date(data+"T"+hora+":00-03:00");
   try{
-    const dados = { adv, data, hora, local, inicio: Timestamp.fromMillis(ini.getTime()), ...(amEditando==="novo" ? { criado: Date.now() } : {}) };
+    const dados = { tipo, adv, data, hora, local, inicio: Timestamp.fromMillis(ini.getTime()), ...(amEditando==="novo" ? { criado: Date.now() } : {}) };
     await setDoc(doc(db,"aem_amistosos",id), dados, { merge:true });
     amistosos[id] = { ...(amistosos[id]||{}), ...dados };
-    toast(amEditando==="novo" ? "Lista do amistoso criada. Já pode mandar no grupo!" : "Amistoso atualizado.");
+    toast(amEditando==="novo" ? "Lista criada. Já pode mandar no grupo!" : "Lista atualizada.");
     atual = "am:"+id; amEditando=null; renderAll();
-  }catch(err){ console.error(err); toast(err && err.code==="permission-denied" ? "Sem permissão: publique as regras novas do Firebase." : "Não deu para salvar o amistoso."); }
+  }catch(err){ console.error(err); toast(err && err.code==="permission-denied" ? "Sem permissão: publique as regras novas do Firebase." : "Não deu para salvar a lista."); }
 });
 $("am-apagar").onclick = async ()=>{
-  const b=$("am-apagar"); if (!b.dataset.armado){ b.dataset.armado="1"; b.textContent="Toque de novo para apagar (some a lista)"; setTimeout(()=>{ delete b.dataset.armado; b.textContent="Apagar este amistoso"; },4000); return; }
+  const b=$("am-apagar"); if (!b.dataset.armado){ b.dataset.armado="1"; b.textContent="Toque de novo para apagar (some a lista)"; setTimeout(()=>{ delete b.dataset.armado; b.textContent="Apagar esta lista"; },4000); return; }
   const id=amEditando; try{
     const batch=writeBatch(db); presAm.filter(p=>p.dia==="am:"+id).forEach(p=>batch.delete(presRef(p.dia,p.id))); batch.delete(doc(db,"aem_amistosos",id)); await batch.commit();
-    amEditando=null; atual=proximoTreino(); toast("Amistoso apagado."); renderAll();
+    amEditando=null; atual=proximoTreino(); toast("Lista apagada."); renderAll();
   }catch(err){ console.error(err); toast("Não deu para apagar."); }
 };
 
@@ -914,25 +928,25 @@ $("copy").onclick=()=>copiar(textoTreino());
 
 /* ---------- RANKING ---------- */
 function filtrados(){
-  return todas.filter(p=>{
-    const d=parse(p.dia).getDay();
+  return presRk().filter(p=>{
+    const d=parse(p.data).getDay();
     if (rkDia!=="geral" && String(d)!==rkDia) return false;
-    return rkPeriodo==="tudo" || p.dia.startsWith(rkPeriodo);
+    return rkPeriodo==="tudo" || p.data.startsWith(rkPeriodo);
   });
 }
 function calcRanking(){
   const rows=filtrados(), dias=new Set(rows.map(p=>p.dia)), pessoas={};
   rows.forEach(p=>{
-    const k=key(p.nome), d=parse(p.dia).getDay();
+    const k=key(p.nome), d=parse(p.data).getDay();
     const x = pessoas[k] || (pessoas[k]={nome:p.nome,total:0,d:{0:0,2:0,4:0}});
-    x.total++; x.d[d]++;
+    x.total++; x.d[d]=(x.d[d]||0)+1;
   });
   const arr=Object.values(pessoas).sort((a,b)=>b.total-a.total || a.nome.localeCompare(b.nome,"pt-BR"));
   let pos=0,last=null; arr.forEach((p,i)=>{ if(p.total!==last){pos=i+1;last=p.total;} p.pos=pos; });
   return {nT:dias.size, arr};
 }
 function renderPeriodos(){
-  const sel=$("sel-periodo"), dias=diasComLista();
+  const sel=$("sel-periodo"), dias=[...new Set(presRk().map(p=>p.data))];
   const anos=[...new Set(dias.map(x=>x.slice(0,4)))].sort().reverse();
   const meses=[...new Set(dias.map(x=>x.slice(0,7)))].sort().reverse();
   const opts=[["tudo","Todo o período"],...anos.map(a=>[a,"Ano de "+a]),...meses.map(m=>[m,MESES[+m.slice(5)-1]+"/"+m.slice(0,4)])];
@@ -982,7 +996,7 @@ function renderRanking(){
 }
 function textoRanking(){
   const {nT,arr}=calcRanking();
-  const tit = "DOMINGOS";
+  const tit = rkDia==="geral" ? "TREINOS" : SEMANA[rkDia].toUpperCase()+"S";
   const per = $("sel-periodo").selectedOptions[0] ? $("sel-periodo").selectedOptions[0].textContent : "Todo o período";
   const L=["🏀 *BASQUETE AEM* 🦈","🏆 *RANKING DE PRESENÇA – "+tit+"*","🗓️ "+per+" · "+nT+(nT===1?" treino":" treinos"),""];
   const med={1:"🥇",2:"🥈",3:"🥉"};
@@ -994,14 +1008,14 @@ $("copy-rk").onclick=()=>copiar(textoRanking());
 
 /* ---------- HISTÓRICO ---------- */
 function renderHist(){
-  const dias=diasComLista().sort().reverse(), ol=$("h-list"); ol.textContent="";
-  $("h-stat").textContent = dias.length ? dias.length+(dias.length===1?" treino":" treinos")+" registrados · média de "+(todas.length/dias.length).toFixed(1).replace(".",",")+" atletas por treino" : "";
+  const dias=[...diasComLista(), ...new Set(presExtras().map(p=>p.dia))].sort((x,y)=>dataDe(y).localeCompare(dataDe(x)) || x.localeCompare(y)), ol=$("h-list"); ol.textContent="";
+  $("h-stat").textContent = dias.length ? dias.length+(dias.length===1?" treino":" treinos")+" registrados · média de "+(dias.reduce((t,id)=>t+lista(id).length,0)/dias.length).toFixed(1).replace(".",",")+" atletas por treino" : "";
   if (!dias.length){ const li=document.createElement("li"); li.className="empty"; li.textContent = carregou ? "Nenhum treino registrado ainda." : "Carregando…"; ol.append(li); return; }
   dias.forEach(id=>{
-    const d=parse(id), rows=lista(id), li=document.createElement("li");
+    const d=parse(dataDe(id)), rows=lista(id), li=document.createElement("li");
     const n=document.createElement("span"); n.className="n"; n.textContent=rows.length;
     const dv=document.createElement("div");
-    const nm=document.createElement("span"); nm.className="nome"; nm.textContent=SEMANA[d.getDay()]+", "+br(id);
+    const nm=document.createElement("span"); nm.className="nome"; nm.textContent=SEMANA[d.getDay()]+", "+br(dataDe(id))+(ehExtra(id) ? " · "+TIPOS[tipoDe(id)]+" extra" : "");
     const s=document.createElement("span"); s.className="sub"; s.textContent=rows.map(r=>r.nome).join(", ");
     dv.append(nm,s);
     const b=document.createElement("button"); b.className="ghost"; b.type="button"; b.textContent="Abrir";
@@ -1127,7 +1141,7 @@ function montarVivoTreino(){
     app:"aem-treino", canal:{}, canalDe:"aem", instagram:"aem_mococa",
     placarManual:true, rotuloManual:"Rachão", presentes:()=>lista(atual).map(p=>p.nome), rotulosManual:["Rachão","Amistoso","Treino"], podeEditar:()=>isAdmin||isEditor, torneio:()=>null, jogos:()=>[],
     // amistosos cadastrados na aba Treino viram atalho (Basquete AEM x adversário)
-    sugestoes:()=>Object.values(amistosos).filter(a=>a.data>=hoje()).sort((x,y)=>(x.data+x.hora).localeCompare(y.data+y.hora)).concat(Object.values(amistosos).filter(a=>a.data<hoje()).sort((x,y)=>(y.data+y.hora).localeCompare(x.data+x.hora))).slice(0,4)
+    sugestoes:()=>Object.values(amistosos).filter(a=>(a.tipo||"amistoso")==="amistoso" && a.data>=hoje()).sort((x,y)=>(x.data+x.hora).localeCompare(y.data+y.hora)).concat(Object.values(amistosos).filter(a=>(a.tipo||"amistoso")==="amistoso" && a.data<hoje()).sort((x,y)=>(y.data+y.hora).localeCompare(x.data+x.hora))).slice(0,4)
       .map(a=>({ nomeA:"Basquete AEM", nomeB:a.adv||"Adversário", titulo:"Amistoso · Basquete AEM x "+(a.adv||""), quando:curto(a.data)+" "+a.hora })),
     marca:{ titulo:"Basquete AEM", logo:"logo.png", escura:"#0b0b0d", cor:"#d7262c", destaque:"#3b8fe0" }, autor:()=>user ? (user.email||"") : null,
     mudouVivo:()=>{ const v = vivoTreino && vivoTreino.estado() && vivoTreino.estado().aoVivo; $("tab-aovivo").textContent = v ? "● Ao vivo" : "Ao vivo"; $("tab-aovivo").classList.toggle("vivo", !!v); } });
