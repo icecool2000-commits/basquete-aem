@@ -739,9 +739,11 @@ export function montarAoVivo(ctx) {
       return out;
     }
     const T = ctx.torneio ? ctx.torneio() : null; if (!T) return out;
-    const eids = jogo && jogo.a && jogo.b ? [jogo.a, jogo.b] : (T.equipes || []).map(e => e.id);
+    // jogo em destaque deste torneio = as duas equipes dele; senão (outro torneio ou nenhum) = todas as equipes
+    const doT = jogo && jogo.a && jogo.b && (T.equipes || []).some(e => e.id === jogo.a) && (T.equipes || []).some(e => e.id === jogo.b);
+    const eids = doT ? [jogo.a, jogo.b] : (T.equipes || []).map(e => e.id);
     eids.forEach((eid, i) => { const eq = (T.equipes || []).find(e => e.id === eid); if (!eq) return;
-      const l = jogo && jogo.b === eid ? "b" : "a", c = eq.cor1 ? [eq.cor1, eq.cor2 || eq.cor1] : (eq.escudo && coresAuto(eq.escudo)) || marcaCor(i % 2 ? "b" : "a");
+      const l = doT && jogo.b === eid ? "b" : "a", c = eq.cor1 ? [eq.cor1, eq.cor2 || eq.cor1] : (eq.escudo && coresAuto(eq.escudo)) || marcaCor(i % 2 ? "b" : "a");
       [...(eq.atletas || [])].sort((x, y) => (x.num ?? 999) - (y.num ?? 999)).forEach(a => add({ pid: a.id, lado: l, eid, nome: a.nome, num: a.num ?? null, eq: eq.nome, escudo: eq.escudo || null, c })); });
     return out;
   }
