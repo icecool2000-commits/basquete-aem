@@ -80,7 +80,9 @@ let R; try { R = await import("./rodizio.js"); } catch (e) { R = await import(".
 let BQ; try { BQ = await import("./basquete.js"); } catch (e) { BQ = await import("./js/basquete.js"); }
 // cards de jogadores: &so=card (só os cards, fonte separada em tela cheia) ou &card=1 (junto com o placar)
 const qs = new URLSearchParams(location.search), COM_CARD = qs.get("so") === "card" || qs.get("card") === "1";
-let K = null; if (COM_CARD) { try { K = await import("./cards.js"); } catch (e) { try { K = await import("./js/cards.js"); } catch (e2) { console.error(e2); } } }
+// ?v= no import: o navegador do PRISM guarda arquivos em cache por muito tempo; mudou cards.js, suba VER_CARDS
+const VER_CARDS = "20261205b";
+let K = null; if (COM_CARD) { try { K = await import("./cards.js?v=" + VER_CARDS); } catch (e) { try { K = await import("./js/cards.js?v=" + VER_CARDS); } catch (e2) { console.error(e2); } } }
 const q = new URLSearchParams(location.search), APP = q.get("app") || "biribol";
 if (q.get("pos") === "baixo") document.body.classList.add("baixo");
 if (q.get("compacto") === "1") document.body.classList.add("compacto");

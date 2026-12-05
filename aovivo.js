@@ -850,11 +850,14 @@ export function montarAoVivo(ctx) {
         h("label", { class: "t-lbl" }, "Faixa / título", h("input", { value: cd.rot, maxlength: 40, list: "nc-rots", oninput: e => { cd.rot = e.target.value; desenharCards(); } }), h("datalist", { id: "nc-rots" }, K.ROTULOS[cd.modelo].map(r => h("option", { value: r })))),
         (() => { const r = h("span", { text: (cd.transp || 0) + "%" });
           return h("label", { class: "t-lbl" }, h("span", null, "Transparência do fundo: ", r), h("input", { type: "range", min: 0, max: 90, step: 10, value: cd.transp || 0,
-            oninput: e => { cd.transp = +e.target.value; r.textContent = cd.transp + "%"; desenharCards(); } })); })(),
+            oninput: e => { cd.transp = +e.target.value; r.textContent = cd.transp + "%"; desenharCards();
+ },
+            // card no ar: ao soltar o controle, a transparência muda na live na hora (sem animar de novo)
+            onchange: () => { if (cardNoAr()) setDoc(refEstado, { card: { transp: cd.transp, rev: Date.now() } }, { merge: true }).then(() => toast("Transparência aplicada na live."), er => { console.error(er); toast("Não deu para aplicar na live."); }); } })); })(),
         h("label", { class: "t-lbl" }, "Tempo na tela", h("select", { onchange: e => { cd.dur = +e.target.value; } }, [[0, "Até ocultar"], [8, "8 segundos"], [12, "12 segundos"], [20, "20 segundos"]].map(([v, r]) => h("option", { value: v, selected: cd.dur === v }, r))))),
       caixaPrev,
       pids.map(fotoCtl),
-      h("p", { class: "cap", text: "Transparência: 0% = fundo do card cheio; 70% = fundo bem transparente, só os textos e a foto inteiros (para mudar um card que já está na tela, use \"Atualizar sem animar\"). Dica: foto em PNG recortada (sem fundo) faz o atleta \"sair\" do card. Foto, posição e enquadramento ficam guardados para as próximas lives. As cores vêm do time (aba Equipes) ou do escudo." }),
+      h("p", { class: "cap", text: "Transparência: 0% = fundo do card cheio; 70% = fundo bem transparente, só os textos e a foto inteiros (com um card na tela, a live muda na hora). Dica: foto em PNG recortada (sem fundo) faz o atleta \"sair\" do card. Foto, posição e enquadramento ficam guardados para as próximas lives. As cores vêm do time (aba Equipes) ou do escudo." }),
       h("div", { class: "t-linha" },
         h("button", { type: "button", onclick: () => mostrarCard(true) }, "▶ Mostrar na live"),
         h("button", { type: "button", class: "danger", onclick: ocultarCard }, "■ Ocultar card"),

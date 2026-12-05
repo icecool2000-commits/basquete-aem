@@ -48,7 +48,7 @@ function varsCor(p, al = 1) {
   const a = tons(p.c1, "#1d4ed8"), b = tons(p.c2, "#f5b301");
   return "--a:" + al + ";--c1:" + comAlfa(a.c, al) + ";--c1l:" + comAlfa(a.l, al) + ";--c1d:" + comAlfa(a.d, al) + ";--c1g:" + a.g + ";--c2:" + comAlfa(b.c, al) + ";--c2l:" + comAlfa(b.l, al) + ";--c2d:" + comAlfa(b.d, al) + ";--c2g:" + b.g;
 }
-const alfaDe = card => Math.max(0.1, Math.min(1, 1 - (+card.transp || 0) / 100));
+const alfaDe = card => Math.round(Math.max(0.1, Math.min(1, 1 - (+card.transp || 0) / 100)) * 100) / 100;
 // duas cores dominantes de uma imagem (escudo): ignora transparente, branco, preto e cinza
 export async function coresDaImagem(src) {
   if (!src) return null;
