@@ -39,6 +39,10 @@ body.baixo{justify-content:flex-end}
 #rz{display:none;width:var(--rzw,520px);max-width:calc(100vw - 32px);border-radius:14px;overflow:hidden;line-height:0;filter:drop-shadow(0 6px 14px rgba(0,0,0,.45))}
 #rz.on{display:block}
 #rz svg{width:100%;height:auto;display:block}
+/* quadra do basquete na live: piso e linhas transparentes (padrão 70%; &quadraop=0..100 = % de opacidade do piso), jogadores e faltas inteiros */
+#rz.bq-trans{filter:none;border-radius:0}
+#rz .bq-piso{opacity:var(--piso,.3)}
+#rz.bq-trans .bq-txt{fill:#fff;paint-order:stroke;stroke:rgba(0,0,0,.65);stroke-width:3px}
 .rz-jog{transition:transform .9s cubic-bezier(.45,.05,.3,1),opacity .6s}
 .rz-anel{animation:rzpulsa 1.4s ease-in-out infinite}
 @keyframes rzpulsa{50%{stroke-opacity:.35}}
@@ -130,6 +134,7 @@ function pintarRodizio() {
     if (!est) { box.classList.remove("on"); return; }
     const num = id => { if (J.mjog) return BQ.numManual(J.mjog, id); if (J.simAtl && J.simAtl[id]) return J.simAtl[id].num; for (const e of ((T && T.equipes) || [])) { const a = (e.atletas || []).find(x => x.id === id); if (a) return a.num; } return null; };
     const cap = J.capitaes || (T ? { a: ((T.equipes || []).find(e => e.id === J.a) || {}).capitao, b: ((T.equipes || []).find(e => e.id === J.b) || {}).capitao } : null);
+    box.classList.add("bq-trans"); { const op = Number(q.get("quadraop")); box.style.setProperty("--piso", q.get("quadraop") != null && op >= 0 && op <= 100 ? op / 100 : 0.3); }
     box.append(BQ.quadra({ est, num, nomes: { a: E.nomeA || "Equipe A", b: E.nomeB || "Equipe B" }, capitaes: cap }));
     box.classList.add("on"); return;
   }
