@@ -777,7 +777,7 @@ export function montarAoVivo(ctx) {
     const p = pids.map(pid => { const x = jl.find(y => y.pid === pid); if (!x) return null; const f = fotos[pid] || {};
       return { pid, lado: x.lado, nome: x.nome || "", num: x.num ?? null, pos: f.pos || "", eq: x.eq || "", escudo: x.escudo || null, c1: x.c[0], c2: x.c[1],
         foto: f.foto || null, z: f.z ?? 1, x: f.x ?? 0, y: f.y ?? 0, sj: K.statsJogo(J, pid), tor: completo && T && x.eid ? K.statsTorneio(ctx.jogos ? ctx.jogos() : [], pid, x.eid) : null }; }).filter(Boolean);
-    return { modelo: cd.modelo, estilo: cd.estilo || "tv", rot: (cd.rot || "").trim().slice(0, 40), st: cd.st.slice(0, 3), dur: cd.dur || 0, p };
+    return { modelo: cd.modelo, estilo: cd.estilo || "tv", transp: cd.transp || 0, rot: (cd.rot || "").trim().slice(0, 40), st: cd.st.slice(0, 3), dur: cd.dur || 0, p };
   }
   const cardNoAr = () => { const c = E && E.card; return !!(c && c.on && (!c.dur || Date.now() < (c.em || 0) + c.dur * 1000)); };
   async function mostrarCard(animar) {
@@ -809,7 +809,7 @@ export function montarAoVivo(ctx) {
   function cartaoCards() {
     K.instalarEstilo();
     const jl = jogadoresCard(), noAr = E && E.card;
-    if (!cd) cd = { modelo: (noAr && noAr.modelo) || "lt", p1: noAr && noAr.p && noAr.p[0] ? noAr.p[0].pid : "", p2: noAr && noAr.p && noAr.p[1] ? noAr.p[1].pid : "", st: (noAr && noAr.st) || [...K.ST_PADRAO], rot: noAr && noAr.rot != null ? noAr.rot : K.ROTULOS.lt[0], dur: (noAr && noAr.dur) || 0, estilo: (noAr && noAr.estilo) || "tv" };
+    if (!cd) cd = { modelo: (noAr && noAr.modelo) || "lt", p1: noAr && noAr.p && noAr.p[0] ? noAr.p[0].pid : "", p2: noAr && noAr.p && noAr.p[1] ? noAr.p[1].pid : "", st: (noAr && noAr.st) || [...K.ST_PADRAO], rot: noAr && noAr.rot != null ? noAr.rot : K.ROTULOS.lt[0], dur: (noAr && noAr.dur) || 0, estilo: (noAr && noAr.estilo) || "tv", transp: (noAr && noAr.transp) || 0 };
     if (cd.p1 && !jl.some(x => x.pid === cd.p1)) cd.p1 = ""; if (cd.p2 && !jl.some(x => x.pid === cd.p2)) cd.p2 = "";
     if (!cd.p1 && jl[0]) cd.p1 = jl[0].pid;
     const eq1 = (jl.find(y => y.pid === cd.p1) || {}).eq;
@@ -848,10 +848,13 @@ export function montarAoVivo(ctx) {
       h("div", { class: "t-lbl" }, "Estatísticas (até 3)", h("div", { class: "chips" }, K.STATS.map(([k, r]) => h("button", { type: "button", title: r, "aria-pressed": String(cd.st.includes(k)), onclick: () => { cd.st = cd.st.includes(k) ? cd.st.filter(x => x !== k) : [...cd.st, k].slice(-3); if (!cd.st.length) cd.st = ["PTS"]; redesenhar(); } }, k)))),
       h("div", { class: "av-times" },
         h("label", { class: "t-lbl" }, "Faixa / título", h("input", { value: cd.rot, maxlength: 40, list: "nc-rots", oninput: e => { cd.rot = e.target.value; desenharCards(); } }), h("datalist", { id: "nc-rots" }, K.ROTULOS[cd.modelo].map(r => h("option", { value: r })))),
+        (() => { const r = h("span", { text: (cd.transp || 0) + "%" });
+          return h("label", { class: "t-lbl" }, h("span", null, "Transparência do fundo: ", r), h("input", { type: "range", min: 0, max: 90, step: 10, value: cd.transp || 0,
+            oninput: e => { cd.transp = +e.target.value; r.textContent = cd.transp + "%"; desenharCards(); } })); })(),
         h("label", { class: "t-lbl" }, "Tempo na tela", h("select", { onchange: e => { cd.dur = +e.target.value; } }, [[0, "Até ocultar"], [8, "8 segundos"], [12, "12 segundos"], [20, "20 segundos"]].map(([v, r]) => h("option", { value: v, selected: cd.dur === v }, r))))),
       caixaPrev,
       pids.map(fotoCtl),
-      h("p", { class: "cap", text: "Dica: foto em PNG recortada (sem fundo) faz o atleta \"sair\" do card. Foto, posição e enquadramento ficam guardados para as próximas lives. As cores vêm do time (aba Equipes) ou do escudo." }),
+      h("p", { class: "cap", text: "Transparência: 0% = fundo do card cheio; 70% = fundo bem transparente, só os textos e a foto inteiros (para mudar um card que já está na tela, use \"Atualizar sem animar\"). Dica: foto em PNG recortada (sem fundo) faz o atleta \"sair\" do card. Foto, posição e enquadramento ficam guardados para as próximas lives. As cores vêm do time (aba Equipes) ou do escudo." }),
       h("div", { class: "t-linha" },
         h("button", { type: "button", onclick: () => mostrarCard(true) }, "▶ Mostrar na live"),
         h("button", { type: "button", class: "danger", onclick: ocultarCard }, "■ Ocultar card"),

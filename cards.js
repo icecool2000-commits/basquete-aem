@@ -42,10 +42,13 @@ function tons(c, fb) {
   const x = hex2(c) || hex2(fb) || [30, 60, 120];
   return { c: rgb2hex(x), l: mistura(x, [255, 255, 255], 0.28), d: mistura(x, [0, 0, 0], 0.55), g: "rgba(" + x.join(",") + ",.55)" };
 }
-function varsCor(p) {
+// al = opacidade do fundo do card (1 = opaco; card.transp = % de transparência escolhida no painel)
+const comAlfa = (hex, al) => al >= 1 ? hex : "rgba(" + hex2(hex).join(",") + "," + al + ")";
+function varsCor(p, al = 1) {
   const a = tons(p.c1, "#1d4ed8"), b = tons(p.c2, "#f5b301");
-  return "--c1:" + a.c + ";--c1l:" + a.l + ";--c1d:" + a.d + ";--c1g:" + a.g + ";--c2:" + b.c + ";--c2l:" + b.l + ";--c2d:" + b.d + ";--c2g:" + b.g;
+  return "--a:" + al + ";--c1:" + comAlfa(a.c, al) + ";--c1l:" + comAlfa(a.l, al) + ";--c1d:" + comAlfa(a.d, al) + ";--c1g:" + a.g + ";--c2:" + comAlfa(b.c, al) + ";--c2l:" + comAlfa(b.l, al) + ";--c2d:" + comAlfa(b.d, al) + ";--c2g:" + b.g;
 }
+const alfaDe = card => Math.max(0.1, Math.min(1, 1 - (+card.transp || 0) / 100));
 // duas cores dominantes de uma imagem (escudo): ignora transparente, branco, preto e cinza
 export async function coresDaImagem(src) {
   if (!src) return null;
@@ -104,7 +107,7 @@ export function desenhar(card, stats) {
   if (!ps.length) return raiz;
   if (m === "mu" && ps.length > 1) return matchup(raiz, card, ps, st, stats || [], moldura);
   const p = ps[0], s0 = (stats || [])[0];
-  raiz.style.cssText = varsCor(p);
+  raiz.style.cssText = varsCor(p, alfaDe(card));
   const [pn, un] = partes(p.nome);
   if (m === "lat") {
     raiz.append(...moldura(), el("i", "nc-brilho"));
@@ -130,9 +133,10 @@ export function desenhar(card, stats) {
   return raiz;
 }
 function matchup(raiz, card, ps, st, stats, moldura) {
+  raiz.style.setProperty("--a", alfaDe(card));
   const topo = el("div", "mu-topo"); topo.append(el("b", null, card.rot || "Frente a frente"));
   const lado = (p, i) => {
-    const c = el("div", "mu-lado mu-" + (i ? "b" : "a")); c.style.cssText = varsCor(p);
+    const c = el("div", "mu-lado mu-" + (i ? "b" : "a")); c.style.cssText = varsCor(p, alfaDe(card));
     const [pn, un] = partes(p.nome), fq = foto(p, "mu-foto"); fq.prepend(el("span", "lat-marca", p.num ?? ""));
     const info = el("div", "mu-info"), nm = el("div", "mu-nome"); if (pn) nm.append(el("span", "nc-pn", pn)); nm.append(caber(el("b", "nc-un", un), 74, 440));
     nm.append(el("small", "lat-sub", [p.num != null && p.num !== "" ? "#" + p.num : "", p.pos].filter(Boolean).join(" · ")));
@@ -218,7 +222,7 @@ export function instalarEstilo(doc = document) {
 
 const CSS_CARDS = `
 /* estilo TV (clássico): card arredondado com degradê metálico na cor do time */
-.nc-lat.nc-tv{filter:none;border-radius:24px;background:repeating-linear-gradient(125deg,rgba(255,255,255,.05) 0 2px,transparent 2px 18px),linear-gradient(165deg,var(--c1l) 0%,var(--c1) 34%,var(--c1d) 70%,#06070a 100%);box-shadow:0 0 0 1px rgba(255,255,255,.22),0 0 44px -8px var(--c1g),0 30px 50px rgba(0,0,0,.55)}
+.nc-lat.nc-tv{filter:none;border-radius:24px;background:repeating-linear-gradient(125deg,rgba(255,255,255,.05) 0 2px,transparent 2px 18px),linear-gradient(165deg,var(--c1l) 0%,var(--c1) 34%,var(--c1d) 70%,rgba(6,7,10,var(--a,1)) 100%);box-shadow:0 0 0 1px rgba(255,255,255,.22),0 0 44px -8px var(--c1g),0 30px 50px rgba(0,0,0,.55)}
 .nc-lat.nc-tv::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 2px 0 rgba(255,255,255,.35),inset 0 0 0 2px rgba(255,255,255,.06);pointer-events:none}
 .nc-tv .lat-foto{left:0!important;right:0!important;top:-160px!important}
 .nc-tv .lat-marca{right:14px!important;top:176px!important}
@@ -228,7 +232,7 @@ const CSS_CARDS = `
 .nc-tv .lat-baixo{left:18px!important;right:18px!important;bottom:18px!important;gap:14px!important}
 .nc-tv .lat-nome{padding:0 12px!important;text-align:left!important;background:none!important;border:0!important;clip-path:none!important;box-shadow:none!important;text-shadow:0 3px 10px rgba(0,0,0,.6)}
 .nc-tv .lat-sub{margin-top:8px!important;color:var(--c2l)!important;opacity:1!important}
-.nc-mu.nc-tv .mu-lado{filter:none;border-radius:24px;background:repeating-linear-gradient(125deg,rgba(255,255,255,.05) 0 2px,transparent 2px 18px),linear-gradient(170deg,var(--c1l) 0%,var(--c1) 36%,var(--c1d) 74%,#06070a 100%);box-shadow:0 0 0 1px rgba(255,255,255,.22),0 0 44px -8px var(--c1g),0 30px 50px rgba(0,0,0,.55)}
+.nc-mu.nc-tv .mu-lado{filter:none;border-radius:24px;background:repeating-linear-gradient(125deg,rgba(255,255,255,.05) 0 2px,transparent 2px 18px),linear-gradient(170deg,var(--c1l) 0%,var(--c1) 36%,var(--c1d) 74%,rgba(6,7,10,var(--a,1)) 100%);box-shadow:0 0 0 1px rgba(255,255,255,.22),0 0 44px -8px var(--c1g),0 30px 50px rgba(0,0,0,.55)}
 .nc-tv .mu-foto{left:0!important;right:0!important}
 .nc-tv .mu-info{left:26px!important;right:26px!important;bottom:22px!important}
 .nc-palco{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;pointer-events:none;overflow:visible}
@@ -251,7 +255,7 @@ const CSS_CARDS = `
 .lt-foto .nc-img{height:128%}
 .lt-num{width:128px;flex:none;display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,var(--c2l),var(--c2) 48%,var(--c2d));box-shadow:inset 0 2px 0 rgba(255,255,255,.35),inset 0 -3px 0 rgba(0,0,0,.25)}
 .lt-num span{font-size:96px;line-height:1;background:linear-gradient(180deg,#fff 0%,#f1f3f6 45%,#b9c0ca 55%,#fff 100%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 3px 2px rgba(0,0,0,.45))}
-.lt-mid{position:relative;overflow:hidden;min-width:560px;max-width:760px;display:flex;flex-direction:column;justify-content:center;gap:6px;padding:0 40px 0 34px;background:linear-gradient(180deg,#232833 0%,#141820 52%,#0a0c11 100%);box-shadow:inset 0 2px 0 rgba(255,255,255,.12)}
+.lt-mid{position:relative;overflow:hidden;min-width:560px;max-width:760px;display:flex;flex-direction:column;justify-content:center;gap:6px;padding:0 40px 0 34px;background:linear-gradient(180deg,rgba(35,40,51,var(--a,1)) 0%,rgba(20,24,32,var(--a,1)) 52%,rgba(10,12,17,var(--a,1)) 100%);box-shadow:inset 0 2px 0 rgba(255,255,255,.12)}
 .lt-mid::before{content:"";position:absolute;left:0;right:0;top:0;height:7px;background:linear-gradient(90deg,var(--c1l),var(--c1),var(--c2))}
 .lt-nome .nc-pn{font-size:30px}
 .lt-nome .nc-un{font-size:76px}
@@ -267,15 +271,15 @@ const CSS_CARDS = `
 .nc-lat{left:96px;top:190px;width:470px;height:780px;filter:drop-shadow(0 0 22px var(--c1g)) drop-shadow(0 26px 30px rgba(0,0,0,.55))}
 /* moldura de figurinha: prata escovada com cantos chanfrados, fundo na cor do time e faixas diagonais nas laterais */
 .nc-moldura,.nc-fundo,.nc-faixas{position:absolute;pointer-events:none}
-.nc-moldura{inset:0;clip-path:polygon(40px 0,calc(100% - 40px) 0,100% 40px,100% calc(100% - 40px),calc(100% - 40px) 100%,40px 100%,0 calc(100% - 40px),0 40px);background:linear-gradient(135deg,#fbfcfd 0%,#c3c9d1 18%,#eef1f4 34%,#8e959e 50%,#dfe3e8 66%,#a9b0b9 82%,#f4f6f8 100%)}
-.nc-fundo{inset:11px;clip-path:polygon(32px 0,calc(100% - 32px) 0,100% 32px,100% calc(100% - 32px),calc(100% - 32px) 100%,32px 100%,0 calc(100% - 32px),0 32px);background:repeating-linear-gradient(125deg,rgba(255,255,255,.05) 0 2px,transparent 2px 18px),linear-gradient(165deg,var(--c1l) 0%,var(--c1) 34%,var(--c1d) 70%,#06070a 100%);box-shadow:inset 0 0 40px rgba(0,0,0,.45)}
+.nc-moldura{opacity:var(--a,1);inset:0;clip-path:polygon(40px 0,calc(100% - 40px) 0,100% 40px,100% calc(100% - 40px),calc(100% - 40px) 100%,40px 100%,0 calc(100% - 40px),0 40px);background:linear-gradient(135deg,#fbfcfd 0%,#c3c9d1 18%,#eef1f4 34%,#8e959e 50%,#dfe3e8 66%,#a9b0b9 82%,#f4f6f8 100%)}
+.nc-fundo{inset:11px;clip-path:polygon(32px 0,calc(100% - 32px) 0,100% 32px,100% calc(100% - 32px),calc(100% - 32px) 100%,32px 100%,0 calc(100% - 32px),0 32px);background:repeating-linear-gradient(125deg,rgba(255,255,255,.05) 0 2px,transparent 2px 18px),linear-gradient(165deg,var(--c1l) 0%,var(--c1) 34%,var(--c1d) 70%,rgba(6,7,10,var(--a,1)) 100%);box-shadow:inset 0 0 40px rgba(0,0,0,.45)}
 .nc-faixas{inset:11px;clip-path:polygon(32px 0,calc(100% - 32px) 0,100% 32px,100% calc(100% - 32px),calc(100% - 32px) 100%,32px 100%,0 calc(100% - 32px),0 32px);background:repeating-linear-gradient(135deg,var(--c2) 0 10px,transparent 10px 26px) left 170px/22px 150px no-repeat,repeating-linear-gradient(45deg,var(--c2) 0 10px,transparent 10px 26px) right 170px/22px 150px no-repeat,repeating-linear-gradient(45deg,var(--c1l) 0 10px,transparent 10px 26px) left calc(100% - 210px)/22px 120px no-repeat,repeating-linear-gradient(135deg,var(--c1l) 0 10px,transparent 10px 26px) right calc(100% - 210px)/22px 120px no-repeat;opacity:.9}
 .nc-lat .nc-brilho,.mu-lado .nc-brilho{inset:11px;clip-path:polygon(32px 0,calc(100% - 32px) 0,100% 32px,100% calc(100% - 32px),calc(100% - 32px) 100%,32px 100%,0 calc(100% - 32px),0 32px);border-radius:0}
 .lat-foto{position:absolute;left:11px;right:11px;top:-150px;height:580px;clip-path:inset(-200px 0 0 0);-webkit-mask-image:linear-gradient(180deg,#000 82%,transparent);mask-image:linear-gradient(180deg,#000 82%,transparent)}
 .lat-marca{position:absolute;right:20px;top:200px;font-size:300px;line-height:.8;color:rgba(255,255,255,.12);z-index:0}
 .lat-foto .nc-fw{z-index:1}
 .lat-foto .nc-img,.mu-foto .nc-img{height:100%;top:auto}
-.lat-topo{position:absolute;left:50%;top:0;transform:translateX(-50%);display:flex;align-items:center;justify-content:center;gap:10px;z-index:2;max-width:360px;padding:6px 26px 8px;background:linear-gradient(180deg,#1b1f27,#0a0c10);border:2px solid #cfd4da;border-top:0;clip-path:polygon(0 0,100% 0,calc(100% - 18px) 100%,18px 100%)}
+.lat-topo{position:absolute;left:50%;top:0;transform:translateX(-50%);display:flex;align-items:center;justify-content:center;gap:10px;z-index:2;max-width:360px;padding:6px 26px 8px;background:linear-gradient(180deg,rgba(27,31,39,var(--a,1)),rgba(10,12,16,var(--a,1)));border:2px solid #cfd4da;border-top:0;clip-path:polygon(0 0,100% 0,calc(100% - 18px) 100%,18px 100%)}
 .lat-topo .nc-esc{width:46px;height:46px}
 .lat-eq{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:22px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;text-shadow:0 2px 6px rgba(0,0,0,.6)}
 .lat-rot{position:absolute;right:-14px;top:96px;z-index:3;padding:8px 22px;font-size:24px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:#111;background:linear-gradient(180deg,var(--c2l),var(--c2));border-radius:6px 0 0 6px;box-shadow:0 6px 14px rgba(0,0,0,.4)}
@@ -285,7 +289,7 @@ const CSS_CARDS = `
 .lat-nome .nc-pn{font-size:30px}
 .lat-nome .nc-un{font-size:84px}
 .lat-sub{display:block;margin-top:4px;font-size:22px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:#fff;opacity:.9}
-.lat-box{padding:14px 16px 16px;border-radius:16px;background:linear-gradient(180deg,rgba(0,0,0,.5),rgba(0,0,0,.7));box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}
+.lat-box{padding:14px 16px 16px;border-radius:16px;background:linear-gradient(180deg,rgba(0,0,0,calc(.5*var(--a,1))),rgba(0,0,0,calc(.7*var(--a,1))));box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}
 .lat-sec{display:flex;align-items:center;gap:10px;margin:2px 0 6px;font-size:17px;font-weight:600;letter-spacing:.24em;text-transform:uppercase;color:var(--c2l)}
 .lat-sec::after{content:"";flex:1;height:2px;background:linear-gradient(90deg,var(--c2),transparent)}
 .lat-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:8px}
@@ -307,7 +311,7 @@ const CSS_CARDS = `
 .mu-eq{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:22px;font-weight:600;letter-spacing:.12em;text-transform:uppercase}
 .mu-b .mu-eq{justify-content:flex-end}
 .mu-eq .nc-esc{width:46px;height:46px}
-.mu-centro{position:relative;align-self:center;margin:0 28px;padding:96px 26px 26px;border-radius:22px;background:linear-gradient(180deg,rgba(18,21,28,.92),rgba(6,7,10,.95));box-shadow:0 0 0 1px rgba(255,255,255,.14),0 26px 44px rgba(0,0,0,.55)}
+.mu-centro{position:relative;align-self:center;margin:0 28px;padding:96px 26px 26px;border-radius:22px;background:linear-gradient(180deg,rgba(18,21,28,calc(.92*var(--a,1))),rgba(6,7,10,calc(.95*var(--a,1))));box-shadow:0 0 0 1px rgba(255,255,255,.14),0 26px 44px rgba(0,0,0,.55)}
 .mu-vs{position:absolute;left:50%;top:-58px;margin-left:-62px;width:124px;height:124px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:56px;color:#1a1d24;background:linear-gradient(180deg,#fdfdfd 0%,#d5d9df 46%,#8e959f 54%,#e9ecf0 100%);box-shadow:0 0 0 4px rgba(255,255,255,.25),0 10px 24px rgba(0,0,0,.6)}
 .mu-lin{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:6px 14px;padding:10px 0 12px;border-top:1px solid rgba(255,255,255,.1);transform-origin:50% 50%}
 .mu-lin:first-of-type{border-top:0}
