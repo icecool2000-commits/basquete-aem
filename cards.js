@@ -220,8 +220,8 @@ const CSS_CARDS = `
 /* estilo TV (clássico): card arredondado com degradê metálico na cor do time */
 .nc-lat.nc-tv{filter:none;border-radius:24px;background:repeating-linear-gradient(125deg,rgba(255,255,255,.05) 0 2px,transparent 2px 18px),linear-gradient(165deg,var(--c1l) 0%,var(--c1) 34%,var(--c1d) 70%,#06070a 100%);box-shadow:0 0 0 1px rgba(255,255,255,.22),0 0 44px -8px var(--c1g),0 30px 50px rgba(0,0,0,.55)}
 .nc-lat.nc-tv::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 2px 0 rgba(255,255,255,.35),inset 0 0 0 2px rgba(255,255,255,.06);pointer-events:none}
-.nc-tv .lat-foto{left:0!important;right:0!important;top:-80px!important}
-.nc-tv .lat-marca{right:14px!important;top:96px!important}
+.nc-tv .lat-foto{left:0!important;right:0!important;top:-160px!important}
+.nc-tv .lat-marca{right:14px!important;top:176px!important}
 .nc-tv .lat-topo{left:22px!important;top:22px!important;transform:none!important;justify-content:flex-start!important;max-width:420px!important;padding:0!important;background:none!important;border:0!important;clip-path:none!important}
 .nc-tv .lat-topo .nc-esc{width:72px!important;height:72px!important}
 .nc-tv .lat-rot{top:116px!important}
@@ -271,9 +271,10 @@ const CSS_CARDS = `
 .nc-fundo{inset:11px;clip-path:polygon(32px 0,calc(100% - 32px) 0,100% 32px,100% calc(100% - 32px),calc(100% - 32px) 100%,32px 100%,0 calc(100% - 32px),0 32px);background:repeating-linear-gradient(125deg,rgba(255,255,255,.05) 0 2px,transparent 2px 18px),linear-gradient(165deg,var(--c1l) 0%,var(--c1) 34%,var(--c1d) 70%,#06070a 100%);box-shadow:inset 0 0 40px rgba(0,0,0,.45)}
 .nc-faixas{inset:11px;clip-path:polygon(32px 0,calc(100% - 32px) 0,100% 32px,100% calc(100% - 32px),calc(100% - 32px) 100%,32px 100%,0 calc(100% - 32px),0 32px);background:repeating-linear-gradient(135deg,var(--c2) 0 10px,transparent 10px 26px) left 170px/22px 150px no-repeat,repeating-linear-gradient(45deg,var(--c2) 0 10px,transparent 10px 26px) right 170px/22px 150px no-repeat,repeating-linear-gradient(45deg,var(--c1l) 0 10px,transparent 10px 26px) left calc(100% - 210px)/22px 120px no-repeat,repeating-linear-gradient(135deg,var(--c1l) 0 10px,transparent 10px 26px) right calc(100% - 210px)/22px 120px no-repeat;opacity:.9}
 .nc-lat .nc-brilho,.mu-lado .nc-brilho{inset:11px;clip-path:polygon(32px 0,calc(100% - 32px) 0,100% 32px,100% calc(100% - 32px),calc(100% - 32px) 100%,32px 100%,0 calc(100% - 32px),0 32px);border-radius:0}
-.lat-foto{position:absolute;left:11px;right:11px;top:-70px;height:500px;clip-path:inset(-200px 0 0 0);-webkit-mask-image:linear-gradient(180deg,#000 82%,transparent);mask-image:linear-gradient(180deg,#000 82%,transparent)}
-.lat-marca{position:absolute;right:20px;top:120px;font-size:300px;line-height:.8;color:rgba(255,255,255,.12);z-index:0}
+.lat-foto{position:absolute;left:11px;right:11px;top:-150px;height:580px;clip-path:inset(-200px 0 0 0);-webkit-mask-image:linear-gradient(180deg,#000 82%,transparent);mask-image:linear-gradient(180deg,#000 82%,transparent)}
+.lat-marca{position:absolute;right:20px;top:200px;font-size:300px;line-height:.8;color:rgba(255,255,255,.12);z-index:0}
 .lat-foto .nc-fw{z-index:1}
+.lat-foto .nc-img,.mu-foto .nc-img{height:100%;top:auto}
 .lat-topo{position:absolute;left:50%;top:0;transform:translateX(-50%);display:flex;align-items:center;justify-content:center;gap:10px;z-index:2;max-width:360px;padding:6px 26px 8px;background:linear-gradient(180deg,#1b1f27,#0a0c10);border:2px solid #cfd4da;border-top:0;clip-path:polygon(0 0,100% 0,calc(100% - 18px) 100%,18px 100%)}
 .lat-topo .nc-esc{width:46px;height:46px}
 .lat-eq{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:22px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;text-shadow:0 2px 6px rgba(0,0,0,.6)}
@@ -296,8 +297,8 @@ const CSS_CARDS = `
 .mu-topo{position:absolute;left:50%;top:-78px;transform:translateX(-50%);text-align:center;white-space:nowrap}
 .mu-topo b{display:block;font-size:64px;letter-spacing:.04em;text-transform:uppercase;background:linear-gradient(180deg,#fff 0%,#eef1f5 45%,#a8b0bb 55%,#fff 100%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 4px 6px rgba(0,0,0,.7))}
 .mu-lado{position:relative;height:640px;filter:drop-shadow(0 0 22px var(--c1g)) drop-shadow(0 26px 30px rgba(0,0,0,.55))}
-.mu-foto{position:absolute;left:11px;right:11px;top:-90px;height:520px;clip-path:inset(-200px 0 0 0);-webkit-mask-image:linear-gradient(180deg,#000 80%,transparent);mask-image:linear-gradient(180deg,#000 80%,transparent)}
-.mu-foto .lat-marca{top:110px}
+.mu-foto{position:absolute;left:11px;right:11px;top:-180px;height:610px;clip-path:inset(-200px 0 0 0);-webkit-mask-image:linear-gradient(180deg,#000 80%,transparent);mask-image:linear-gradient(180deg,#000 80%,transparent)}
+.mu-foto .lat-marca{top:200px}
 .mu-b .lat-marca{right:auto;left:14px}
 .mu-info{position:absolute;left:38px;right:38px;bottom:34px;z-index:2;text-shadow:0 3px 10px rgba(0,0,0,.6)}
 .mu-b .mu-info{text-align:right}
