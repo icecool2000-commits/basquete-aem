@@ -79,7 +79,12 @@ export async function reduzirFoto(file) {
 function el(tag, cls, txt) { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
 // sobrenome em Anton cabe na largura: diminui a fonte quando o nome é comprido (~0,47 em por letra)
 const caber = (e, max, larg) => { const n = (e.textContent || "").length || 1; e.style.fontSize = Math.round(Math.min(max, larg / (0.47 * n))) + "px"; return e; };
-const partes = nome => { const p = String(nome || "").trim().split(/\s+/).filter(Boolean); if (p.length < 2) return ["", p[0] || "Atleta"]; const ult = p.pop(); return [p.join(" "), ult]; };
+// "Eduardo Shinaiser (Du)" → ["Eduardo “Du”", "Shinaiser"]: o apelido entre parênteses vai para a linha de cima, entre aspas
+const partes = nome => {
+  const m = String(nome || "").trim().match(/^(.*?)\s*\(([^)]+)\)\s*$/), ap = m ? m[2].trim() : "", base = m ? m[1] : String(nome || "").trim();
+  const p = base.split(/\s+/).filter(Boolean), ult = p.length ? p.pop() : "Atleta";
+  return [[p.join(" "), ap ? "“" + ap + "”" : ""].filter(Boolean).join(" "), ult];
+};
 const ROT_ST = { PTS: "PTS", "3PT": "3PTS", "2PT": "2PTS", LL: "LL", AST: "AST", TOC: "TOCOS", FAL: "FALTAS" };
 // foto com zoom e posição (z = escala, x/y = deslocamento em % do quadro); sem foto = silhueta com o número
 function foto(p, cls) {

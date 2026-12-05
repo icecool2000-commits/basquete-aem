@@ -492,3 +492,5 @@ td.t-am{color:#b38900;font-weight:700}td.t-vm{color:#e0282e;font-weight:700}
 .nc-aj input{width:100%;padding:0}
 .t-cores{display:inline-flex;align-items:center;gap:6px}
 .t-cores input[type=color]{width:34px;height:30px;padding:0;border:1px solid var(--line);border-radius:8px;background:none;cursor:pointer}
+.t-tlogo{display:flex;align-items:center;gap:12px;min-width:0}
+.t-logo-t{width:64px;height:64px;object-fit:contain;border-radius:50%;flex:none}
