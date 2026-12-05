@@ -751,7 +751,7 @@ export function montarAoVivo(ctx) {
     const p = pids.map(pid => { const x = jl.find(y => y.pid === pid); if (!x) return null; const f = fotos[pid] || {};
       return { pid, lado: x.lado, nome: x.nome || "", num: x.num ?? null, pos: f.pos || "", eq: x.eq || "", escudo: x.escudo || null, c1: x.c[0], c2: x.c[1],
         foto: f.foto || null, z: f.z ?? 1, x: f.x ?? 0, y: f.y ?? 0, sj: K.statsJogo(J, pid), tor: completo && T && x.eid ? K.statsTorneio(ctx.jogos ? ctx.jogos() : [], pid, x.eid) : null }; }).filter(Boolean);
-    return { modelo: cd.modelo, rot: (cd.rot || "").trim().slice(0, 40), st: cd.st.slice(0, 3), dur: cd.dur || 0, p };
+    return { modelo: cd.modelo, estilo: cd.estilo || "tv", rot: (cd.rot || "").trim().slice(0, 40), st: cd.st.slice(0, 3), dur: cd.dur || 0, p };
   }
   const cardNoAr = () => { const c = E && E.card; return !!(c && c.on && (!c.dur || Date.now() < (c.em || 0) + c.dur * 1000)); };
   async function mostrarCard(animar) {
@@ -783,7 +783,7 @@ export function montarAoVivo(ctx) {
   function cartaoCards() {
     K.instalarEstilo();
     const jl = jogadoresCard(), noAr = E && E.card;
-    if (!cd) cd = { modelo: (noAr && noAr.modelo) || "lt", p1: noAr && noAr.p && noAr.p[0] ? noAr.p[0].pid : "", p2: noAr && noAr.p && noAr.p[1] ? noAr.p[1].pid : "", st: (noAr && noAr.st) || [...K.ST_PADRAO], rot: noAr && noAr.rot != null ? noAr.rot : K.ROTULOS.lt[0], dur: (noAr && noAr.dur) || 0 };
+    if (!cd) cd = { modelo: (noAr && noAr.modelo) || "lt", p1: noAr && noAr.p && noAr.p[0] ? noAr.p[0].pid : "", p2: noAr && noAr.p && noAr.p[1] ? noAr.p[1].pid : "", st: (noAr && noAr.st) || [...K.ST_PADRAO], rot: noAr && noAr.rot != null ? noAr.rot : K.ROTULOS.lt[0], dur: (noAr && noAr.dur) || 0, estilo: (noAr && noAr.estilo) || "tv" };
     if (cd.p1 && !jl.some(x => x.pid === cd.p1)) cd.p1 = ""; if (cd.p2 && !jl.some(x => x.pid === cd.p2)) cd.p2 = "";
     if (!cd.p1 && jl[0]) cd.p1 = jl[0].pid;
     const eq1 = (jl.find(y => y.pid === cd.p1) || {}).eq;
@@ -815,6 +815,7 @@ export function montarAoVivo(ctx) {
       h("summary", { text: "Cards de jogadores na live (estilo NBA)" }),
       cdStatus,
       h("div", { class: "chips" }, K.MODELOS.map(([k, r]) => h("button", { type: "button", "aria-pressed": String(cd.modelo === k), onclick: () => { if (cd.modelo !== k && (K.ROTULOS[cd.modelo].includes(cd.rot) || !cd.rot)) cd.rot = K.ROTULOS[k][0]; cd.modelo = k; redesenhar(); } }, r))),
+      cd.modelo !== "lt" && h("div", { class: "t-lbl" }, "Estilo do card", h("div", { class: "chips" }, K.ESTILOS.map(([k, r]) => h("button", { type: "button", "aria-pressed": String((cd.estilo || "tv") === k), onclick: () => { cd.estilo = k; redesenhar(); } }, r)))),
       !jl.length && h("p", { class: "cap", text: MANUAL ? "Cadastre os jogadores no placar à mão (Jogadores e faltas) ou confirme nomes na lista do treino." : "Escolha um torneio com equipes e atletas (aba Equipes) ou comece a simulação." }),
       selJog("p1", mu ? "Jogador da esquerda" : "Jogador"),
       mu && selJog("p2", "Jogador da direita"),

@@ -8,6 +8,8 @@
 // Foto e enquadramento de cada atleta: ao_vivo/foto_{pid} = { foto (WebP com transparência), z, x, y, pos, nome, em }.
 import * as BQ from "./basquete.js";
 
+// estilo do card lateral e do matchup: "tv" = card de transmissão (cantos arredondados) | "fig" = figurinha (moldura prata chanfrada)
+export const ESTILOS = [["tv", "TV (clássico)"], ["fig", "Figurinha"]];
 export const MODELOS = [["lt", "Tarja inferior"], ["lat", "Card lateral (destaque)"], ["mu", "Matchup (frente a frente)"]];
 export const STATS = [["PTS", "Pontos"], ["3PT", "Cestas de 3"], ["2PT", "Cestas de 2"], ["LL", "Lances livres"], ["AST", "Assistências"], ["TOC", "Tocos"], ["FAL", "Faltas"]];
 export const ST_PADRAO = ["PTS", "3PT", "AST"];
@@ -92,17 +94,18 @@ function valor(p, k, st) { const v = (st && st[k] != null) ? st[k] : (p.sj && p.
 // card = estado salvo; stats = [stats do jogador 1, stats do jogador 2] calculadas agora (ou null = usa o retrato salvo)
 export function desenhar(card, stats) {
   const m = card.modelo || "lt", ps = (card.p || []).filter(Boolean), st = (card.st && card.st.length ? card.st : ST_PADRAO).slice(0, 3);
-  const raiz = el("div", "nc nc-" + m);
+  const fig = card.estilo === "fig", raiz = el("div", "nc nc-" + m + (fig ? " nc-fig" : " nc-tv"));
+  const moldura = () => fig ? [el("i", "nc-moldura"), el("i", "nc-fundo"), el("i", "nc-faixas")] : [];
   if (!ps.length) return raiz;
-  if (m === "mu" && ps.length > 1) return matchup(raiz, card, ps, st, stats || []);
+  if (m === "mu" && ps.length > 1) return matchup(raiz, card, ps, st, stats || [], moldura);
   const p = ps[0], s0 = (stats || [])[0];
   raiz.style.cssText = varsCor(p);
   const [pn, un] = partes(p.nome);
   if (m === "lat") {
-    raiz.append(el("i", "nc-moldura"), el("i", "nc-fundo"), el("i", "nc-faixas"), el("i", "nc-brilho"));
+    raiz.append(...moldura(), el("i", "nc-brilho"));
     const fq = foto(p, "lat-foto"); fq.prepend(el("span", "lat-marca", p.num ?? ""));
     const topo = el("div", "lat-topo"); const e = escudo(p); if (e) topo.append(e); topo.append(el("span", "lat-eq", p.eq || ""));
-    const nome = el("div", "lat-nome"); if (pn) nome.append(el("span", "nc-pn", pn)); nome.append(caber(el("b", "nc-un", un), 80, 360));
+    const nome = el("div", "lat-nome"); if (pn) nome.append(el("span", "nc-pn", pn)); nome.append(caber(el("b", "nc-un", un), fig ? 80 : 84, fig ? 360 : 420));
     nome.append(el("small", "lat-sub", [p.num != null && p.num !== "" ? "#" + p.num : "", p.pos].filter(Boolean).join(" · ")));
     const box = el("div", "lat-box"), sec = t => { const x = el("div", "lat-sec"); x.append(el("span", null, t)); return x; };
     box.append(sec("No jogo")); const g1 = el("div", "lat-grid"); st.forEach(k => { const c = el("div", "lat-st"); c.append(valor(p, k, s0), el("small", null, ROT_ST[k] || k)); g1.append(c); }); box.append(g1);
@@ -121,7 +124,7 @@ export function desenhar(card, stats) {
   raiz.append(fq, num, mid, sts); if (card.rot) raiz.append(el("div", "lt-tag", card.rot));
   return raiz;
 }
-function matchup(raiz, card, ps, st, stats) {
+function matchup(raiz, card, ps, st, stats, moldura) {
   const topo = el("div", "mu-topo"); topo.append(el("b", null, card.rot || "Frente a frente"));
   const lado = (p, i) => {
     const c = el("div", "mu-lado mu-" + (i ? "b" : "a")); c.style.cssText = varsCor(p);
@@ -129,7 +132,7 @@ function matchup(raiz, card, ps, st, stats) {
     const info = el("div", "mu-info"), nm = el("div", "mu-nome"); if (pn) nm.append(el("span", "nc-pn", pn)); nm.append(caber(el("b", "nc-un", un), 74, 440));
     nm.append(el("small", "lat-sub", [p.num != null && p.num !== "" ? "#" + p.num : "", p.pos].filter(Boolean).join(" · ")));
     const eq = el("div", "mu-eq"); const e = escudo(p); if (e) eq.append(e); eq.append(el("span", null, p.eq || ""));
-    info.append(nm, eq); c.append(el("i", "nc-moldura"), el("i", "nc-fundo"), el("i", "nc-faixas"), el("i", "nc-brilho"), fq, info); return c;
+    info.append(nm, eq); c.append(...moldura(), el("i", "nc-brilho"), fq, info); return c;
   };
   const centro = el("div", "mu-centro"); centro.append(el("div", "mu-vs", "VS"));
   const linhas = st.map(k => [ROT_ST[k] || k, k]);
@@ -209,6 +212,20 @@ export function instalarEstilo(doc = document) {
 }
 
 const CSS_CARDS = `
+/* estilo TV (clássico): card arredondado com degradê metálico na cor do time */
+.nc-lat.nc-tv{filter:none;border-radius:24px;background:repeating-linear-gradient(125deg,rgba(255,255,255,.05) 0 2px,transparent 2px 18px),linear-gradient(165deg,var(--c1l) 0%,var(--c1) 34%,var(--c1d) 70%,#06070a 100%);box-shadow:0 0 0 1px rgba(255,255,255,.22),0 0 44px -8px var(--c1g),0 30px 50px rgba(0,0,0,.55)}
+.nc-lat.nc-tv::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 2px 0 rgba(255,255,255,.35),inset 0 0 0 2px rgba(255,255,255,.06);pointer-events:none}
+.nc-tv .lat-foto{left:0!important;right:0!important;top:-80px!important}
+.nc-tv .lat-marca{right:14px!important;top:96px!important}
+.nc-tv .lat-topo{left:22px!important;top:22px!important;transform:none!important;justify-content:flex-start!important;max-width:420px!important;padding:0!important;background:none!important;border:0!important;clip-path:none!important}
+.nc-tv .lat-topo .nc-esc{width:72px!important;height:72px!important}
+.nc-tv .lat-rot{top:116px!important}
+.nc-tv .lat-baixo{left:18px!important;right:18px!important;bottom:18px!important;gap:14px!important}
+.nc-tv .lat-nome{padding:0 12px!important;text-align:left!important;background:none!important;border:0!important;clip-path:none!important;box-shadow:none!important;text-shadow:0 3px 10px rgba(0,0,0,.6)}
+.nc-tv .lat-sub{margin-top:8px!important;color:var(--c2l)!important;opacity:1!important}
+.nc-mu.nc-tv .mu-lado{filter:none;border-radius:24px;background:repeating-linear-gradient(125deg,rgba(255,255,255,.05) 0 2px,transparent 2px 18px),linear-gradient(170deg,var(--c1l) 0%,var(--c1) 36%,var(--c1d) 74%,#06070a 100%);box-shadow:0 0 0 1px rgba(255,255,255,.22),0 0 44px -8px var(--c1g),0 30px 50px rgba(0,0,0,.55)}
+.nc-tv .mu-foto{left:0!important;right:0!important}
+.nc-tv .mu-info{left:26px!important;right:26px!important;bottom:22px!important}
 .nc-palco{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;pointer-events:none;overflow:visible}
 .nc{position:absolute;font-family:Oswald,"Arial Narrow",Arial,sans-serif;color:#fff;-webkit-font-smoothing:antialiased}
 .nc *{box-sizing:border-box}
