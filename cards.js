@@ -1,0 +1,297 @@
+// Cards de apresentação de jogadores (estilo transmissão da NBA) para a live.
+// Usado pelo painel da aba Ao vivo (aovivo.js, prévia + Mostrar/Ocultar) e pelo overlay transparente
+// (placar.html?app=X&so=card), que o PRISM / OBS captura. Tudo é desenhado num palco de 1920x1080
+// que a página escala para o tamanho da fonte de navegador.
+// Estado: ao_vivo/{app}.card = { on, modelo: "lt"|"lat"|"mu", ver (muda = anima a entrada), rev (muda = redesenha sem animar),
+//   rot, st:[3 chaves de estatística], dur (s, 0 = fica até ocultar), em, p:[jogador, jogador?] }
+// jogador = { pid, lado, nome, num, pos, eq, escudo, c1, c2, foto, z, x, y, sj:{stats no momento}, tor:{j, pts, med} }
+// Foto e enquadramento de cada atleta: ao_vivo/foto_{pid} = { foto (WebP com transparência), z, x, y, pos, nome, em }.
+import * as BQ from "./basquete.js";
+
+export const MODELOS = [["lt", "Tarja inferior"], ["lat", "Card lateral (destaque)"], ["mu", "Matchup (frente a frente)"]];
+export const STATS = [["PTS", "Pontos"], ["3PT", "Cestas de 3"], ["2PT", "Cestas de 2"], ["LL", "Lances livres"], ["AST", "Assistências"], ["TOC", "Tocos"], ["FAL", "Faltas"]];
+export const ST_PADRAO = ["PTS", "3PT", "AST"];
+export const POSICOES = ["Armador", "Ala-armador", "Ala", "Ala-pivô", "Pivô"];
+export const ROTULOS = { lt: ["Em quadra", "Cestinha do jogo", "Titular", "Entrou agora"], lat: ["Destaque do jogo", "MVP", "Cestinha", "Jogador da partida"], mu: ["Frente a frente", "Duelo", "Cestinhas"] };
+export const fotoDoc = pid => "foto_" + String(pid).replace(/[^\w-]/g, "_").slice(0, 120);
+export const pidNome = nome => "n-" + String(nome || "").trim().toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60);
+
+/* ---------- estatísticas da partida ---------- */
+export function statsJogo(J, pid) {
+  const s = (J && J.stats && J.stats[pid]) || {};
+  let est = null; try { est = J && J.mesa ? BQ.estado(J) : J && J.mjog ? BQ.estadoManual(J.mjog) : null; } catch (e) {}
+  const ll = est && est.ll && est.ll[pid], f = est && est.faltas && est.faltas[pid];
+  return { PTS: s.p || 0, "3PT": s.c3 || 0, "2PT": s.c2 || 0, LL: ll ? ll.c + "/" + ll.t : s.c1 || 0, AST: s.as || 0, TOC: s.b || 0, FAL: f ? f.n || 0 : est ? 0 : "–" };
+}
+export const temStats = (J, pid) => !!(J && ((J.stats && J.stats[pid]) || (J.mesa && J.mesa.ev && J.mesa.ev.some(e => e && (e.quem === pid || e.aid === pid)))));
+// números do jogador no torneio (jogos que a equipe já jogou e pontos somados)
+export function statsTorneio(jogos, pid, eid) {
+  let j = 0, pts = 0, as = 0, c3 = 0;
+  (jogos || []).forEach(g => { if (g.status === "agendado" || g.wo || !(g.a === eid || g.b === eid)) return; j++; const s = (g.stats || {})[pid]; if (s) { pts += s.p || 0; as += s.as || 0; c3 += s.c3 || 0; } });
+  return j ? { j, pts, med: Math.round(pts / j * 10) / 10, as, c3 } : null;
+}
+
+/* ---------- cores ---------- */
+const hex2 = h => { const m = String(h || "").trim().match(/^#?([0-9a-f]{6}|[0-9a-f]{3})$/i); if (!m) return null; let x = m[1]; if (x.length === 3) x = x.split("").map(c => c + c).join(""); return [0, 2, 4].map(i => parseInt(x.slice(i, i + 2), 16)); };
+const rgb2hex = c => "#" + c.map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join("");
+const mistura = (a, b, t) => rgb2hex(a.map((v, i) => v + (b[i] - v) * t));
+export const corValida = c => !!hex2(c);
+function tons(c, fb) {
+  const x = hex2(c) || hex2(fb) || [30, 60, 120];
+  return { c: rgb2hex(x), l: mistura(x, [255, 255, 255], 0.28), d: mistura(x, [0, 0, 0], 0.55), g: "rgba(" + x.join(",") + ",.55)" };
+}
+function varsCor(p) {
+  const a = tons(p.c1, "#1d4ed8"), b = tons(p.c2, "#f5b301");
+  return "--c1:" + a.c + ";--c1l:" + a.l + ";--c1d:" + a.d + ";--c1g:" + a.g + ";--c2:" + b.c + ";--c2l:" + b.l + ";--c2d:" + b.d + ";--c2g:" + b.g;
+}
+// duas cores dominantes de uma imagem (escudo): ignora transparente, branco, preto e cinza
+export async function coresDaImagem(src) {
+  if (!src) return null;
+  const img = await new Promise((ok, erro) => { const i = new Image(); i.crossOrigin = "anonymous"; i.onload = () => ok(i); i.onerror = erro; i.src = src; });
+  const S = 48, cv = document.createElement("canvas"); cv.width = cv.height = S; const g = cv.getContext("2d", { willReadFrequently: true });
+  g.drawImage(img, 0, 0, S, S); const d = g.getImageData(0, 0, S, S).data, cont = {};
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i + 3] < 200) continue; const r = d[i], gg = d[i + 1], b = d[i + 2], mx = Math.max(r, gg, b), mn = Math.min(r, gg, b);
+    if (mx - mn < 40 || mx < 45 || mn > 225) continue;
+    const k = (r >> 5) + "," + (gg >> 5) + "," + (b >> 5), x = cont[k] || (cont[k] = { n: 0, r: 0, g: 0, b: 0 }); x.n++; x.r += r; x.g += gg; x.b += b;
+  }
+  const lista = Object.values(cont).sort((a, b) => b.n - a.n).map(x => [x.r / x.n, x.g / x.n, x.b / x.n]);
+  if (!lista.length) return null;
+  const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  const c1 = lista[0], c2 = lista.find(c => dist(c, c1) > 110) || mistura(c1, [255, 255, 255], 0.55);
+  return [rgb2hex(c1), typeof c2 === "string" ? c2 : rgb2hex(c2)];
+}
+// foto do atleta: reduz para no máximo 720 px de altura e mantém a transparência (PNG recortado vira WebP com alfa)
+export async function reduzirFoto(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((ok, erro) => { const i = new Image(); i.onload = () => ok(i); i.onerror = erro; i.src = url; });
+    const k = Math.min(1, 720 / img.naturalHeight, 720 / img.naturalWidth), w = Math.round(img.naturalWidth * k), hh = Math.round(img.naturalHeight * k);
+    const c = document.createElement("canvas"); c.width = w; c.height = hh; const g = c.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(img, 0, 0, w, hh);
+    for (const q of [0.84, 0.72, 0.6]) { const out = c.toDataURL("image/webp", q); if (out.startsWith("data:image/webp") && out.length < 420000) return out; }
+    return c.toDataURL("image/png");
+  } finally { URL.revokeObjectURL(url); }
+}
+
+/* ---------- desenho ---------- */
+function el(tag, cls, txt) { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
+// sobrenome em Anton cabe na largura: diminui a fonte quando o nome é comprido (~0,47 em por letra)
+const caber = (e, max, larg) => { const n = (e.textContent || "").length || 1; e.style.fontSize = Math.round(Math.min(max, larg / (0.47 * n))) + "px"; return e; };
+const partes = nome => { const p = String(nome || "").trim().split(/\s+/).filter(Boolean); if (p.length < 2) return ["", p[0] || "Atleta"]; const ult = p.pop(); return [p.join(" "), ult]; };
+const ROT_ST = { PTS: "PTS", "3PT": "3PTS", "2PT": "2PTS", LL: "LL", AST: "AST", TOC: "TOCOS", FAL: "FALTAS" };
+// foto com zoom e posição (z = escala, x/y = deslocamento em % do quadro); sem foto = silhueta com o número
+function foto(p, cls) {
+  const box = el("div", "nc-fq " + (cls || "")), w = el("div", "nc-fw");
+  if (p.foto) { const im = el("img", "nc-img"); im.alt = ""; im.src = p.foto; im.style.transform = "translate(calc(-50% + " + (+p.x || 0) + "%), " + (+p.y || 0) + "%) scale(" + (+p.z || 1) + ")"; w.append(im); }
+  else { w.innerHTML = '<svg class="nc-sil" viewBox="0 0 200 240" aria-hidden="true"><circle cx="100" cy="70" r="42"/><path d="M18 240c4-70 38-108 82-108s78 38 82 108z"/></svg>'; }
+  box.append(w); return box;
+}
+function escudo(p, cls) { if (!p.escudo) return null; const i = el("img", "nc-esc " + (cls || "")); i.alt = ""; i.src = p.escudo; return i; }
+function valor(p, k, st) { const v = (st && st[k] != null) ? st[k] : (p.sj && p.sj[k] != null ? p.sj[k] : 0); const s = el("b", "nc-v", String(v)); s.dataset.v = p.pid + "|" + k; return s; }
+
+// card = estado salvo; stats = [stats do jogador 1, stats do jogador 2] calculadas agora (ou null = usa o retrato salvo)
+export function desenhar(card, stats) {
+  const m = card.modelo || "lt", ps = (card.p || []).filter(Boolean), st = (card.st && card.st.length ? card.st : ST_PADRAO).slice(0, 3);
+  const raiz = el("div", "nc nc-" + m);
+  if (!ps.length) return raiz;
+  if (m === "mu" && ps.length > 1) return matchup(raiz, card, ps, st, stats || []);
+  const p = ps[0], s0 = (stats || [])[0];
+  raiz.style.cssText = varsCor(p);
+  const [pn, un] = partes(p.nome);
+  if (m === "lat") {
+    raiz.append(el("i", "nc-moldura"), el("i", "nc-fundo"), el("i", "nc-faixas"), el("i", "nc-brilho"));
+    const fq = foto(p, "lat-foto"); fq.prepend(el("span", "lat-marca", p.num ?? ""));
+    const topo = el("div", "lat-topo"); const e = escudo(p); if (e) topo.append(e); topo.append(el("span", "lat-eq", p.eq || ""));
+    const nome = el("div", "lat-nome"); if (pn) nome.append(el("span", "nc-pn", pn)); nome.append(caber(el("b", "nc-un", un), 80, 360));
+    nome.append(el("small", "lat-sub", [p.num != null && p.num !== "" ? "#" + p.num : "", p.pos].filter(Boolean).join(" · ")));
+    const box = el("div", "lat-box"), sec = t => { const x = el("div", "lat-sec"); x.append(el("span", null, t)); return x; };
+    box.append(sec("No jogo")); const g1 = el("div", "lat-grid"); st.forEach(k => { const c = el("div", "lat-st"); c.append(valor(p, k, s0), el("small", null, ROT_ST[k] || k)); g1.append(c); }); box.append(g1);
+    if (p.tor) { box.append(sec("No torneio")); const g2 = el("div", "lat-grid"); [["JOGOS", p.tor.j], ["PTS", p.tor.pts], ["MÉDIA", String(p.tor.med).replace(".", ",")]].forEach(([r, v]) => { const c = el("div", "lat-st"); c.append(el("b", "nc-v", String(v)), el("small", null, r)); g2.append(c); }); box.append(g2); }
+    const baixo = el("div", "lat-baixo"); baixo.append(nome, box);
+    raiz.append(...[fq, topo, card.rot ? el("div", "lat-rot", card.rot) : null, baixo].filter(Boolean));
+    return raiz;
+  }
+  // tarja inferior
+  const fq = foto(p, "lt-foto");
+  const num = el("div", "lt-num"); num.append(el("span", null, p.num ?? "–"));
+  const mid = el("div", "lt-mid"), nome = el("div", "lt-nome"); if (pn) nome.append(el("span", "nc-pn", pn)); nome.append(caber(el("b", "nc-un", un), 76, 690));
+  const sub = el("div", "lt-sub"); const e = escudo(p); if (e) sub.append(e); sub.append(el("span", null, [p.eq, p.pos].filter(Boolean).join("  ·  ")));
+  mid.append(el("i", "nc-brilho"), nome, sub);
+  const sts = el("div", "lt-stats"); st.forEach(k => { const c = el("div", "lt-st"); c.append(valor(p, k, s0), el("small", null, ROT_ST[k] || k)); sts.append(c); });
+  raiz.append(fq, num, mid, sts); if (card.rot) raiz.append(el("div", "lt-tag", card.rot));
+  return raiz;
+}
+function matchup(raiz, card, ps, st, stats) {
+  const topo = el("div", "mu-topo"); topo.append(el("b", null, card.rot || "Frente a frente"));
+  const lado = (p, i) => {
+    const c = el("div", "mu-lado mu-" + (i ? "b" : "a")); c.style.cssText = varsCor(p);
+    const [pn, un] = partes(p.nome), fq = foto(p, "mu-foto"); fq.prepend(el("span", "lat-marca", p.num ?? ""));
+    const info = el("div", "mu-info"), nm = el("div", "mu-nome"); if (pn) nm.append(el("span", "nc-pn", pn)); nm.append(caber(el("b", "nc-un", un), 74, 440));
+    nm.append(el("small", "lat-sub", [p.num != null && p.num !== "" ? "#" + p.num : "", p.pos].filter(Boolean).join(" · ")));
+    const eq = el("div", "mu-eq"); const e = escudo(p); if (e) eq.append(e); eq.append(el("span", null, p.eq || ""));
+    info.append(nm, eq); c.append(el("i", "nc-moldura"), el("i", "nc-fundo"), el("i", "nc-faixas"), el("i", "nc-brilho"), fq, info); return c;
+  };
+  const centro = el("div", "mu-centro"); centro.append(el("div", "mu-vs", "VS"));
+  const linhas = st.map(k => [ROT_ST[k] || k, k]);
+  if (ps[0].tor || ps[1].tor) linhas.push(["MÉDIA NO TORNEIO", "_med"]);
+  const v = (i, k) => k === "_med" ? (ps[i].tor ? ps[i].tor.med : 0) : ((stats[i] && stats[i][k] != null) ? stats[i][k] : ps[i].sj && ps[i].sj[k] != null ? ps[i].sj[k] : 0);
+  const num = x => typeof x === "number" ? x : parseFloat(String(x).split("/")[0]) || 0;
+  linhas.forEach(([rot, k]) => {
+    const a = v(0, k), b = v(1, k), na = num(a), nb = num(b), tot = na + nb, menor = k === "FAL";
+    const ln = el("div", "mu-lin"), va = el("b", "nc-v mu-va", String(a).replace(".", ",")), vb = el("b", "nc-v mu-vb", String(b).replace(".", ","));
+    if (k !== "_med") { va.dataset.v = ps[0].pid + "|" + k; vb.dataset.v = ps[1].pid + "|" + k; }
+    if (na !== nb) ((na > nb) !== menor ? va : vb).classList.add("lider");
+    const barra = el("div", "mu-barra"), ba = el("i", "mu-ba"), bb = el("i", "mu-bb");
+    ba.style.cssText = "flex:" + (tot ? na / tot : 0.5) + ";background:" + tons(ps[0].c1).c; bb.style.cssText = "flex:" + (tot ? nb / tot : 0.5) + ";background:" + tons(ps[1].c1).c;
+    barra.append(ba, bb); ln.append(va, el("span", "mu-rot", rot), vb, barra); centro.append(ln);
+  });
+  raiz.append(topo, lado(ps[0], 0), centro, lado(ps[1], 1));
+  return raiz;
+}
+// atualiza só os números (sem redesenhar nem animar)
+export function atualizarValores(raiz, card, stats) {
+  (card.p || []).forEach((p, i) => { if (!p) return; const s = stats[i]; if (!s) return;
+    raiz.querySelectorAll("[data-v^=\"" + CSS.escape(p.pid) + "|\"]").forEach(e => { const k = e.dataset.v.split("|")[1]; if (s[k] != null && e.textContent !== String(s[k])) e.textContent = String(s[k]); }); });
+}
+
+/* ---------- animações (estilo TV) ---------- */
+const EASE = "cubic-bezier(.2,.85,.25,1)";
+const anim = (e, kf, o) => e ? e.animate(kf, { fill: "both", easing: EASE, ...o }) : null;
+export function entrar(raiz) {
+  const m = raiz.classList.contains("nc-lat") ? "lat" : raiz.classList.contains("nc-mu") ? "mu" : "lt", q = s => raiz.querySelector(s), qa = s => [...raiz.querySelectorAll(s)];
+  if (m === "lt") {
+    anim(raiz, [{ clipPath: "inset(-400px 100% -200px -200px)" }, { clipPath: "inset(-400px -200px -200px -200px)" }], { duration: 650, fill: "backwards" });
+    anim(q(".lt-foto .nc-fw"), [{ transform: "translateY(70px)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 600, delay: 260 });
+    anim(q(".lt-num span"), [{ transform: "scale(1.8)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 450, delay: 380 });
+    anim(q(".lt-nome"), [{ transform: "translateX(-50px)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 520, delay: 420 });
+    anim(q(".lt-sub"), [{ transform: "translateX(-30px)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 520, delay: 520 });
+    qa(".lt-st").forEach((e, i) => anim(e, [{ transform: "translateY(30px) scale(.8)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 420, delay: 560 + i * 90 }));
+    anim(q(".lt-tag"), [{ transform: "translateY(30px)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 420, delay: 760 });
+  } else if (m === "lat") {
+    anim(raiz, [{ transform: "translateX(-140%) skewX(-6deg)", opacity: 0 }, { transform: "translateX(6%) skewX(0)", opacity: 1, offset: .75 }, { transform: "none", opacity: 1 }], { duration: 760 });
+    anim(q(".lat-foto .nc-fw"), [{ transform: "translateY(90px)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 650, delay: 300 });
+    anim(q(".lat-marca"), [{ opacity: 0, transform: "scale(1.4)" }, { opacity: 1, transform: "none" }], { duration: 700, delay: 250 });
+    anim(q(".lat-nome"), [{ transform: "translateY(40px)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 520, delay: 480 });
+    anim(q(".lat-rot"), [{ transform: "translateX(60px)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 460, delay: 620 });
+    qa(".lat-st, .lat-sec").forEach((e, i) => anim(e, [{ transform: "translateY(24px)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 380, delay: 620 + i * 60 }));
+  } else {
+    anim(q(".mu-a"), [{ transform: "translateX(-520px)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 700 });
+    anim(q(".mu-b"), [{ transform: "translateX(520px)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 700 });
+    anim(q(".mu-topo"), [{ transform: "translateY(-60px)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 500, delay: 250 });
+    anim(q(".mu-vs"), [{ transform: "scale(0) rotate(-200deg)" }, { transform: "scale(1.2) rotate(8deg)", offset: .7 }, { transform: "none" }], { duration: 700, delay: 380 });
+    qa(".mu-foto .nc-fw").forEach(e => anim(e, [{ transform: "translateY(90px)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 620, delay: 380 }));
+    qa(".mu-lin").forEach((e, i) => anim(e, [{ transform: "scaleX(.3)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 420, delay: 600 + i * 100 }));
+  }
+}
+export function sair(raiz) {
+  const m = raiz.classList.contains("nc-lat") ? "lat" : raiz.classList.contains("nc-mu") ? "mu" : "lt";
+  const kf = m === "lt" ? [{ clipPath: "inset(-400px -200px -200px -200px)", opacity: 1 }, { clipPath: "inset(-400px -200px -200px 100%)", opacity: .6 }]
+    : m === "lat" ? [{ transform: "none", opacity: 1 }, { transform: "translateX(-120%)", opacity: 0 }]
+    : [{ transform: "translate(-50%,-50%)", opacity: 1 }, { transform: "translate(-50%,-50%) scale(.92)", opacity: 0 }];
+  const a = raiz.animate(kf, { duration: 480, easing: "cubic-bezier(.6,0,.8,.3)", fill: "forwards" });
+  return a.finished.then(() => raiz.remove(), () => raiz.remove());
+}
+
+/* ---------- palco 1920x1080 que acompanha o tamanho da janela/caixa ---------- */
+export function palco(box) {
+  const st = el("div", "nc-palco");
+  const ajustar = () => { const w = box.clientWidth || window.innerWidth, hh = box.clientHeight || window.innerHeight; const k = box === document.body ? Math.min(w / 1920, hh / 1080) : w / 1920;
+    st.style.transform = "scale(" + k + ")"; if (box !== document.body) box.style.height = Math.round(1080 * k) + "px"; else { st.style.left = Math.round((w - 1920 * k) / 2) + "px"; st.style.top = Math.round((hh - 1080 * k) / 2) + "px"; } };
+  box.append(st); ajustar();
+  if (window.ResizeObserver) new ResizeObserver(ajustar).observe(box === document.body ? document.documentElement : box); else window.addEventListener("resize", ajustar);
+  return st;
+}
+
+export function instalarEstilo(doc = document) {
+  if (doc.getElementById("nc-css")) return;
+  const ln = doc.createElement("link"); ln.rel = "stylesheet"; ln.href = "https://fonts.googleapis.com/css2?family=Anton&family=Oswald:wght@400;500;600;700&display=swap"; doc.head.append(ln);
+  const s = doc.createElement("style"); s.id = "nc-css"; s.textContent = CSS_CARDS; doc.head.append(s);
+}
+
+const CSS_CARDS = `
+.nc-palco{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;pointer-events:none;overflow:visible}
+.nc{position:absolute;font-family:Oswald,"Arial Narrow",Arial,sans-serif;color:#fff;-webkit-font-smoothing:antialiased}
+.nc *{box-sizing:border-box}
+.nc-v,.nc-un,.lt-num span,.lat-marca,.mu-vs,.mu-topo b{font-family:Anton,Impact,"Arial Black",sans-serif;font-weight:400}
+.nc-pn{display:block;font-weight:500;letter-spacing:.12em;text-transform:uppercase;opacity:.85}
+.nc-un{display:block;text-transform:uppercase;line-height:.92;letter-spacing:.01em;white-space:nowrap;text-shadow:0 3px 0 rgba(0,0,0,.25)}
+.nc-fq{position:relative;overflow:visible}
+.nc-fw{position:absolute;inset:0}
+.nc-img{position:absolute;left:50%;bottom:0;height:118%;width:auto;max-width:none;transform-origin:50% 100%;filter:drop-shadow(0 10px 18px rgba(0,0,0,.45))}
+.nc-sil{position:absolute;left:50%;bottom:0;height:92%;transform:translateX(-50%);fill:rgba(255,255,255,.16)}
+.nc-esc{object-fit:contain;filter:drop-shadow(0 2px 4px rgba(0,0,0,.4))}
+.nc-brilho{position:absolute;inset:0;pointer-events:none;background:linear-gradient(105deg,transparent 35%,rgba(255,255,255,.22) 47%,rgba(255,255,255,.04) 53%,transparent 62%);background-size:260% 100%;background-position:120% 0;animation:nc-brilho 1.6s .9s ease-out 1 both;mix-blend-mode:screen;border-radius:inherit}
+@keyframes nc-brilho{to{background-position:-60% 0}}
+.nc-sem-anim .nc-brilho{animation:none;opacity:0}
+/* tarja inferior */
+.nc-lt{left:110px;bottom:84px;height:168px;display:flex;align-items:stretch;filter:drop-shadow(0 22px 34px rgba(0,0,0,.6))}
+.lt-foto{width:236px;flex:none;border-radius:16px 0 0 16px;background:repeating-linear-gradient(118deg,rgba(255,255,255,.07) 0 3px,transparent 3px 16px),radial-gradient(120% 90% at 50% 100%,var(--c1l),var(--c1) 55%,var(--c1d));clip-path:inset(-90px 0 0 0 round 0 0 0 16px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.18)}
+.lt-foto .nc-img{height:128%}
+.lt-num{width:128px;flex:none;display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,var(--c2l),var(--c2) 48%,var(--c2d));box-shadow:inset 0 2px 0 rgba(255,255,255,.35),inset 0 -3px 0 rgba(0,0,0,.25)}
+.lt-num span{font-size:96px;line-height:1;background:linear-gradient(180deg,#fff 0%,#f1f3f6 45%,#b9c0ca 55%,#fff 100%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 3px 2px rgba(0,0,0,.45))}
+.lt-mid{position:relative;overflow:hidden;min-width:560px;max-width:760px;display:flex;flex-direction:column;justify-content:center;gap:6px;padding:0 40px 0 34px;background:linear-gradient(180deg,#232833 0%,#141820 52%,#0a0c11 100%);box-shadow:inset 0 2px 0 rgba(255,255,255,.12)}
+.lt-mid::before{content:"";position:absolute;left:0;right:0;top:0;height:7px;background:linear-gradient(90deg,var(--c1l),var(--c1),var(--c2))}
+.lt-nome .nc-pn{font-size:30px}
+.lt-nome .nc-un{font-size:76px}
+.lt-sub{display:flex;align-items:center;gap:12px;font-size:25px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:#d9dde4}
+.lt-sub .nc-esc{width:38px;height:38px}
+.lt-stats{display:flex;border-radius:0 16px 16px 0;overflow:hidden;background:linear-gradient(180deg,var(--c1l),var(--c1) 50%,var(--c1d));box-shadow:inset 0 2px 0 rgba(255,255,255,.3),0 0 34px -6px var(--c1g)}
+.lt-st{width:138px;display:flex;flex-direction:column;align-items:center;justify-content:center;border-left:1px solid rgba(255,255,255,.2)}
+.lt-st:first-child{border-left:0}
+.lt-st .nc-v{font-size:70px;line-height:1;text-shadow:0 3px 0 rgba(0,0,0,.3)}
+.lt-st small{font-size:21px;font-weight:600;letter-spacing:.22em;opacity:.9}
+.lt-tag{position:absolute;left:236px;top:-44px;height:44px;display:flex;align-items:center;padding:0 26px 0 20px;font-size:24px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:#111;background:linear-gradient(180deg,var(--c2l),var(--c2));clip-path:polygon(0 0,100% 0,calc(100% - 18px) 100%,0 100%)}
+/* card lateral */
+.nc-lat{left:96px;top:190px;width:470px;height:780px;filter:drop-shadow(0 0 22px var(--c1g)) drop-shadow(0 26px 30px rgba(0,0,0,.55))}
+/* moldura de figurinha: prata escovada com cantos chanfrados, fundo na cor do time e faixas diagonais nas laterais */
+.nc-moldura,.nc-fundo,.nc-faixas{position:absolute;pointer-events:none}
+.nc-moldura{inset:0;clip-path:polygon(40px 0,calc(100% - 40px) 0,100% 40px,100% calc(100% - 40px),calc(100% - 40px) 100%,40px 100%,0 calc(100% - 40px),0 40px);background:linear-gradient(135deg,#fbfcfd 0%,#c3c9d1 18%,#eef1f4 34%,#8e959e 50%,#dfe3e8 66%,#a9b0b9 82%,#f4f6f8 100%)}
+.nc-fundo{inset:11px;clip-path:polygon(32px 0,calc(100% - 32px) 0,100% 32px,100% calc(100% - 32px),calc(100% - 32px) 100%,32px 100%,0 calc(100% - 32px),0 32px);background:repeating-linear-gradient(125deg,rgba(255,255,255,.05) 0 2px,transparent 2px 18px),linear-gradient(165deg,var(--c1l) 0%,var(--c1) 34%,var(--c1d) 70%,#06070a 100%);box-shadow:inset 0 0 40px rgba(0,0,0,.45)}
+.nc-faixas{inset:11px;clip-path:polygon(32px 0,calc(100% - 32px) 0,100% 32px,100% calc(100% - 32px),calc(100% - 32px) 100%,32px 100%,0 calc(100% - 32px),0 32px);background:repeating-linear-gradient(135deg,var(--c2) 0 10px,transparent 10px 26px) left 170px/22px 150px no-repeat,repeating-linear-gradient(45deg,var(--c2) 0 10px,transparent 10px 26px) right 170px/22px 150px no-repeat,repeating-linear-gradient(45deg,var(--c1l) 0 10px,transparent 10px 26px) left calc(100% - 210px)/22px 120px no-repeat,repeating-linear-gradient(135deg,var(--c1l) 0 10px,transparent 10px 26px) right calc(100% - 210px)/22px 120px no-repeat;opacity:.9}
+.nc-lat .nc-brilho,.mu-lado .nc-brilho{inset:11px;clip-path:polygon(32px 0,calc(100% - 32px) 0,100% 32px,100% calc(100% - 32px),calc(100% - 32px) 100%,32px 100%,0 calc(100% - 32px),0 32px);border-radius:0}
+.lat-foto{position:absolute;left:11px;right:11px;top:-70px;height:500px;clip-path:inset(-200px 0 0 0);-webkit-mask-image:linear-gradient(180deg,#000 82%,transparent);mask-image:linear-gradient(180deg,#000 82%,transparent)}
+.lat-marca{position:absolute;right:20px;top:120px;font-size:300px;line-height:.8;color:rgba(255,255,255,.12);z-index:0}
+.lat-foto .nc-fw{z-index:1}
+.lat-topo{position:absolute;left:50%;top:0;transform:translateX(-50%);display:flex;align-items:center;justify-content:center;gap:10px;z-index:2;max-width:360px;padding:6px 26px 8px;background:linear-gradient(180deg,#1b1f27,#0a0c10);border:2px solid #cfd4da;border-top:0;clip-path:polygon(0 0,100% 0,calc(100% - 18px) 100%,18px 100%)}
+.lat-topo .nc-esc{width:46px;height:46px}
+.lat-eq{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:22px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;text-shadow:0 2px 6px rgba(0,0,0,.6)}
+.lat-rot{position:absolute;right:-14px;top:96px;z-index:3;padding:8px 22px;font-size:24px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:#111;background:linear-gradient(180deg,var(--c2l),var(--c2));border-radius:6px 0 0 6px;box-shadow:0 6px 14px rgba(0,0,0,.4)}
+.lat-rot::after{content:"";position:absolute;right:0;bottom:-14px;border-left:14px solid var(--c2d);border-bottom:14px solid transparent}
+.lat-baixo{position:absolute;left:26px;right:26px;bottom:28px;z-index:2;display:flex;flex-direction:column;gap:12px}
+.lat-nome{position:relative;padding:8px 18px 10px;text-align:center;text-shadow:0 3px 10px rgba(0,0,0,.5);background:linear-gradient(180deg,var(--c1l),var(--c1) 55%,var(--c1d));border:2px solid #d8dde3;clip-path:polygon(14px 0,calc(100% - 14px) 0,100% 50%,calc(100% - 14px) 100%,14px 100%,0 50%);box-shadow:inset 0 2px 0 rgba(255,255,255,.35)}
+.lat-nome .nc-pn{font-size:30px}
+.lat-nome .nc-un{font-size:84px}
+.lat-sub{display:block;margin-top:4px;font-size:22px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:#fff;opacity:.9}
+.lat-box{padding:14px 16px 16px;border-radius:16px;background:linear-gradient(180deg,rgba(0,0,0,.5),rgba(0,0,0,.7));box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}
+.lat-sec{display:flex;align-items:center;gap:10px;margin:2px 0 6px;font-size:17px;font-weight:600;letter-spacing:.24em;text-transform:uppercase;color:var(--c2l)}
+.lat-sec::after{content:"";flex:1;height:2px;background:linear-gradient(90deg,var(--c2),transparent)}
+.lat-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:8px}
+.lat-st{display:flex;flex-direction:column;align-items:center;padding:6px 0;border-radius:10px;background:linear-gradient(180deg,rgba(255,255,255,.1),rgba(255,255,255,.02))}
+.lat-st .nc-v{font-size:52px;line-height:1}
+.lat-st small{font-size:17px;font-weight:600;letter-spacing:.2em;opacity:.85}
+/* matchup */
+.nc-mu{left:50%;top:52%;transform:translate(-50%,-50%);width:1560px;height:760px;display:grid;grid-template-columns:500px 1fr 500px;align-items:end}
+.mu-topo{position:absolute;left:50%;top:-78px;transform:translateX(-50%);text-align:center;white-space:nowrap}
+.mu-topo b{display:block;font-size:64px;letter-spacing:.04em;text-transform:uppercase;background:linear-gradient(180deg,#fff 0%,#eef1f5 45%,#a8b0bb 55%,#fff 100%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 4px 6px rgba(0,0,0,.7))}
+.mu-lado{position:relative;height:640px;filter:drop-shadow(0 0 22px var(--c1g)) drop-shadow(0 26px 30px rgba(0,0,0,.55))}
+.mu-foto{position:absolute;left:11px;right:11px;top:-90px;height:520px;clip-path:inset(-200px 0 0 0);-webkit-mask-image:linear-gradient(180deg,#000 80%,transparent);mask-image:linear-gradient(180deg,#000 80%,transparent)}
+.mu-foto .lat-marca{top:110px}
+.mu-b .lat-marca{right:auto;left:14px}
+.mu-info{position:absolute;left:38px;right:38px;bottom:34px;z-index:2;text-shadow:0 3px 10px rgba(0,0,0,.6)}
+.mu-b .mu-info{text-align:right}
+.mu-info .nc-pn{font-size:28px}.mu-info .nc-un{font-size:74px}
+.mu-nome .lat-sub{display:block;margin-top:6px;font-size:22px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--c2l)}
+.mu-eq{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:22px;font-weight:600;letter-spacing:.12em;text-transform:uppercase}
+.mu-b .mu-eq{justify-content:flex-end}
+.mu-eq .nc-esc{width:46px;height:46px}
+.mu-centro{position:relative;align-self:center;margin:0 28px;padding:96px 26px 26px;border-radius:22px;background:linear-gradient(180deg,rgba(18,21,28,.92),rgba(6,7,10,.95));box-shadow:0 0 0 1px rgba(255,255,255,.14),0 26px 44px rgba(0,0,0,.55)}
+.mu-vs{position:absolute;left:50%;top:-58px;margin-left:-62px;width:124px;height:124px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:56px;color:#1a1d24;background:linear-gradient(180deg,#fdfdfd 0%,#d5d9df 46%,#8e959f 54%,#e9ecf0 100%);box-shadow:0 0 0 4px rgba(255,255,255,.25),0 10px 24px rgba(0,0,0,.6)}
+.mu-lin{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:6px 14px;padding:10px 0 12px;border-top:1px solid rgba(255,255,255,.1);transform-origin:50% 50%}
+.mu-lin:first-of-type{border-top:0}
+.mu-va,.mu-vb{font-size:64px;line-height:1;color:rgba(255,255,255,.62)}
+.mu-va{text-align:left}.mu-vb{text-align:right}
+.mu-lin .lider{color:#fff;text-shadow:0 0 18px rgba(255,255,255,.55)}
+.mu-rot{font-size:21px;font-weight:600;letter-spacing:.2em;text-transform:uppercase;color:#cfd5dd;text-align:center}
+.mu-barra{grid-column:1/-1;display:flex;gap:4px;height:8px}
+.mu-barra i{border-radius:4px;min-width:4px}
+`;

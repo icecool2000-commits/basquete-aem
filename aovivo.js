@@ -5,6 +5,7 @@
 import * as C from "./torneio-core.js";
 import * as R from "./rodizio.js";
 import * as BQ from "./basquete.js";
+import * as K from "./cards.js";
 
 const dataHora = ms => { if (!ms) return ""; const d = new Date(ms), p = n => String(n).padStart(2, "0"); return p(d.getDate()) + "/" + p(d.getMonth() + 1) + "/" + d.getFullYear() + " " + p(d.getHours()) + ":" + p(d.getMinutes()); };
 
@@ -177,6 +178,9 @@ export function montarAoVivo(ctx) {
   const h = ctx.h || hLocal, MANUAL = !!ctx.placarManual;
   const { db, toast, esporte, col } = ctx, { collection, doc, onSnapshot, setDoc, updateDoc, deleteDoc } = ctx.fs;
   const APP = ctx.app, refEstado = doc(db, "ao_vivo", APP), podeEditar = () => ctx.podeEditar();
+  const CARDS = esporte !== "biribol"; // cards de jogadores na live (por enquanto só no basquete)
+  let cd = null, cdPrev = null, cdStatus = null, cdAberto = false;
+  const fotos = {}, unsubFoto = {}, coresEsc = {}, salvarFotoT = {};
   const padrao = { ...(ctx.canal || {}) };
   let E = null, carregou = false, hist = [], jogo = null, unsubJogo = null, jogoChave = "";
   let rasc = null, verCanal = false, histAberto = null, editHist = null, editCanal = false, ytPlayer = null;
@@ -263,7 +267,8 @@ export function montarAoVivo(ctx) {
     boxDin.append(cartaoHistorico());
     const { T: tA, js: jA } = jogosDisponiveis(), chave = podeEditar() + "|" + (tA ? tA.id : "") + "|" + jA.map(j => j.id).join(",");
     if (chave !== chaveEditor) { chaveEditor = chave; painelSujo = true; }
-    if (painelSujo) { painelSujo = false; boxEditor.textContent = ""; if (podeEditar()) boxEditor.append(E && E.aoVivo && (E.sim || E.simBq) ? null : painelEditor(), !MANUAL && esporte === "biribol" && !(E && E.aoVivo && E.sim) ? cartaoSim() : null, esporte !== "biribol" && !(E && E.aoVivo && E.simBq) ? cartaoSimBq() : null, cartaoCanal(), cartaoOverlay()); }
+    if (painelSujo) { painelSujo = false; boxEditor.textContent = ""; if (podeEditar()) boxEditor.append(E && E.aoVivo && (E.sim || E.simBq) ? null : painelEditor(), CARDS ? cartaoCards() : null, !MANUAL && esporte === "biribol" && !(E && E.aoVivo && E.sim) ? cartaoSim() : null, esporte !== "biribol" && !(E && E.aoVivo && E.simBq) ? cartaoSimBq() : null, cartaoCanal(), cartaoOverlay()); }
+    if (CARDS) desenharCards();
   }
 
   function cabecalho() {
@@ -698,6 +703,141 @@ export function montarAoVivo(ctx) {
         esporte === "biribol" && h("li", null, "Rodízio na live: placar + piscina juntos com ", h("code", { text: "&rodizio=1" }), "; só a piscina, num widget separado, com ", h("code", { text: "&so=rodizio" }), " (tamanho com &largura=600). Aparece quando o mesário cadastrou a formação na súmula do jogo em destaque."),
         h("li", { text: "O placar mostra o jogo em destaque escolhido em \"Transmissão no ar\". Troque o jogo aqui e ele muda na live." }),
         h("li", { text: "Sem transmissão começada aqui no app, ou sem jogo escolhido, aparece só a faixa com a logo e o título. Os números entram quando você toca em Começar transmissão com um jogo escolhido." })));
+  }
+
+  /* ---------- cards de jogadores (estilo NBA) na live ----------
+     Jogadores, números, equipes, escudos e estatísticas vêm do que já existe (torneio + súmula/mesa, simulação ou
+     placar à mão do rachão). Foto, enquadramento e posição de cada atleta ficam em ao_vivo/foto_{pid}.
+     Mostrar/Ocultar grava ao_vivo/{app}.card, que o placar.html?app=X&so=card desenha por cima do vídeo. */
+  function pedirFoto(pid) {
+    if (!pid || unsubFoto[pid]) return;
+    unsubFoto[pid] = onSnapshot(doc(db, "ao_vivo", K.fotoDoc(pid)), s => { if (salvarFotoT[pid]) return; fotos[pid] = s.exists() ? s.data() : null; painelSujo = true; atualizar(); }, () => { fotos[pid] = null; });
+  }
+  // cores do time: cadastradas na aba Equipes (cor1/cor2); senão as cores do escudo; senão as do app
+  function coresAuto(src) {
+    if (coresEsc[src] !== undefined) return coresEsc[src];
+    coresEsc[src] = null; K.coresDaImagem(src).then(c => { coresEsc[src] = c; painelSujo = true; atualizar(); }, () => {});
+    return null;
+  }
+  const marcaCor = l => { const m = ctx.marca || {}; return l === "b" ? ["#1f4fd1", "#f5b301"] : [m.cor || "#d7262c", m.destaque || "#f5b301"]; };
+  function jogoCards() {
+    if (E && E.simBq) return simBqNoTempo(E, Date.now());
+    if (MANUAL) return E && E.manual ? jogoManual(E.manual) : null;
+    return jogo;
+  }
+  function jogadoresCard() {
+    const out = [], add = x => { if (x && x.pid && !out.some(y => y.pid === x.pid)) out.push(x); };
+    if (E && E.simBq) {
+      const J = jogoCards(); Object.entries((J && J.simAtl) || {}).forEach(([id, a]) => { const l = id.startsWith("sbq-a") ? "a" : "b";
+        add({ pid: id, lado: l, nome: a.nome, num: a.num, eq: l === "a" ? E.nomeA || "Equipe Laranja" : E.nomeB || "Equipe Azul", escudo: null, c: l === "a" ? ["#ec6a2c", "#1d1d1f"] : ["#2a6fdb", "#0d1b3a"] }); });
+      return out;
+    }
+    if (MANUAL) {
+      const m = (E && E.manual) || {};
+      ["a", "b"].forEach(l => ((m.jog && m.jog[l]) || []).forEach(p => add({ pid: p.id, lado: l, nome: p.nome, num: p.num, eq: l === "a" ? m.nomeA || "Time A" : m.nomeB || "Time B", escudo: null, c: marcaCor(l) })));
+      (ctx.presentes ? ctx.presentes() || [] : []).forEach(n => { if (!out.some(y => (y.nome || "").toLowerCase() === String(n).toLowerCase())) add({ pid: K.pidNome(n), lado: "a", nome: n, num: null, eq: (ctx.marca && ctx.marca.titulo) || "", escudo: null, c: marcaCor("a") }); });
+      return out;
+    }
+    const T = ctx.torneio ? ctx.torneio() : null; if (!T) return out;
+    const eids = jogo && jogo.a && jogo.b ? [jogo.a, jogo.b] : (T.equipes || []).map(e => e.id);
+    eids.forEach((eid, i) => { const eq = (T.equipes || []).find(e => e.id === eid); if (!eq) return;
+      const l = jogo && jogo.b === eid ? "b" : "a", c = eq.cor1 ? [eq.cor1, eq.cor2 || eq.cor1] : (eq.escudo && coresAuto(eq.escudo)) || marcaCor(i % 2 ? "b" : "a");
+      [...(eq.atletas || [])].sort((x, y) => (x.num ?? 999) - (y.num ?? 999)).forEach(a => add({ pid: a.id, lado: l, eid, nome: a.nome, num: a.num ?? null, eq: eq.nome, escudo: eq.escudo || null, c })); });
+    return out;
+  }
+  function estadoCard(jl, completo) {
+    const J = jogoCards(), T = !MANUAL && !(E && E.simBq) && ctx.torneio ? ctx.torneio() : null;
+    const pids = [cd.p1, cd.modelo === "mu" ? cd.p2 : null].filter(Boolean);
+    const p = pids.map(pid => { const x = jl.find(y => y.pid === pid); if (!x) return null; const f = fotos[pid] || {};
+      return { pid, lado: x.lado, nome: x.nome || "", num: x.num ?? null, pos: f.pos || "", eq: x.eq || "", escudo: x.escudo || null, c1: x.c[0], c2: x.c[1],
+        foto: f.foto || null, z: f.z ?? 1, x: f.x ?? 0, y: f.y ?? 0, sj: K.statsJogo(J, pid), tor: completo && T && x.eid ? K.statsTorneio(ctx.jogos ? ctx.jogos() : [], pid, x.eid) : null }; }).filter(Boolean);
+    return { modelo: cd.modelo, rot: (cd.rot || "").trim().slice(0, 40), st: cd.st.slice(0, 3), dur: cd.dur || 0, p };
+  }
+  const cardNoAr = () => { const c = E && E.card; return !!(c && c.on && (!c.dur || Date.now() < (c.em || 0) + c.dur * 1000)); };
+  async function mostrarCard(animar) {
+    const jl = jogadoresCard(), est = estadoCard(jl, true);
+    if (!est.p.length || (est.modelo === "mu" && est.p.length < 2)) { toast(est.modelo === "mu" ? "Escolha os dois jogadores." : "Escolha o jogador."); return; }
+    const agora = Date.now(), ant = (E && E.card) || {};
+    const card = { ...est, on: true, ver: animar || !ant.ver ? agora : ant.ver, rev: agora, em: animar || !ant.em ? agora : ant.em };
+    try { await setDoc(refEstado, { card, atualizado: agora }, { merge: true }); toast(animar ? "Card na tela." : "Card atualizado na tela."); }
+    catch (e) { console.error(e); toast("Não deu para mostrar o card. Verifique se você está logado como editor."); }
+  }
+  async function ocultarCard() {
+    try { await setDoc(refEstado, { card: { on: false, em: Date.now() } }, { merge: true }); toast("Card saindo da tela."); }
+    catch (e) { console.error(e); toast("Não deu para ocultar."); }
+  }
+  function salvarFoto(pid, campos, ja) {
+    fotos[pid] = { ...(fotos[pid] || {}), ...campos }; desenharCards();
+    clearTimeout(salvarFotoT[pid]); salvarFotoT[pid] = setTimeout(async () => {
+      try { await setDoc(doc(db, "ao_vivo", K.fotoDoc(pid)), { ...campos, em: Date.now() }, { merge: true }); } catch (e) { console.error(e); toast("Não deu para salvar a foto."); }
+      salvarFotoT[pid] = null; }, ja ? 0 : 500);
+  }
+  function desenharCards() {
+    if (!cd || !cdPrev || !cdPrev.isConnected) return;
+    const jl = jogadoresCard(), J = jogoCards(), est = estadoCard(jl, true);
+    cdPrev.textContent = "";
+    if (est.p.length && !(est.modelo === "mu" && est.p.length < 2)) { const e = K.desenhar(est, est.p.map(p => K.statsJogo(J, p.pid))); e.classList.add("nc-sem-anim"); cdPrev.append(e); }
+    if (cdStatus) { const c = E && E.card, on = cardNoAr(); cdStatus.textContent = on ? "● No ar: " + ((K.MODELOS.find(m => m[0] === c.modelo) || [])[1] || "card") + " · " + (c.p || []).map(p => p.nome).join(" x ") + (c.dur ? " (sai sozinho)" : "") : "Nenhum card na tela agora"; cdStatus.classList.toggle("on", on); }
+  }
+  setInterval(() => { if (CARDS && cdStatus && cdStatus.isConnected && E && E.card && E.card.on && E.card.dur) desenharCards(); }, 1000);
+  function cartaoCards() {
+    K.instalarEstilo();
+    const jl = jogadoresCard(), noAr = E && E.card;
+    if (!cd) cd = { modelo: (noAr && noAr.modelo) || "lt", p1: noAr && noAr.p && noAr.p[0] ? noAr.p[0].pid : "", p2: noAr && noAr.p && noAr.p[1] ? noAr.p[1].pid : "", st: (noAr && noAr.st) || [...K.ST_PADRAO], rot: noAr && noAr.rot != null ? noAr.rot : K.ROTULOS.lt[0], dur: (noAr && noAr.dur) || 0 };
+    if (cd.p1 && !jl.some(x => x.pid === cd.p1)) cd.p1 = ""; if (cd.p2 && !jl.some(x => x.pid === cd.p2)) cd.p2 = "";
+    if (!cd.p1 && jl[0]) cd.p1 = jl[0].pid;
+    const eq1 = (jl.find(y => y.pid === cd.p1) || {}).eq;
+    if (!cd.p2 || (cd.modelo !== "mu" && (jl.find(y => y.pid === cd.p2) || {}).eq === eq1)) { const o = jl.find(x => x.pid !== cd.p1 && x.eq !== eq1) || jl.find(x => x.pid !== cd.p1); if (o) cd.p2 = o.pid; }
+    const mu = cd.modelo === "mu", pids = [cd.p1, mu ? cd.p2 : null].filter(Boolean); pids.forEach(pedirFoto);
+    const redesenhar = () => { painelSujo = true; atualizar(); };
+    const selJog = (k, rot) => { const grupos = {}; jl.forEach(x => (grupos[x.eq || "Atletas"] = grupos[x.eq || "Atletas"] || []).push(x));
+      return h("label", { class: "t-lbl" }, rot, h("select", { onchange: e => { cd[k] = e.target.value; redesenhar(); } },
+        !jl.length && h("option", { value: "" }, "Nenhum jogador encontrado"),
+        Object.entries(grupos).map(([g, xs]) => h("optgroup", { label: g }, xs.map(x => h("option", { value: x.pid, selected: cd[k] === x.pid }, (x.num != null && x.num !== "" ? "#" + x.num + " " : "") + x.nome)))))); };
+    const fotoCtl = pid => { const x = jl.find(y => y.pid === pid); if (!x) return null; const f = fotos[pid] || {};
+      const inp = h("input", { type: "file", accept: "image/*", hidden: true, onchange: async e => { const fl = e.target.files && e.target.files[0]; if (!fl) return;
+        try { salvarFoto(pid, { foto: await K.reduzirFoto(fl), nome: x.nome || "", z: 1, x: 0, y: 0 }, true); redesenhar(); toast("Foto de " + x.nome + " salva."); } catch (er) { console.error(er); toast("Não deu para usar essa imagem."); } } });
+      const faixa = (rot, k, min, max, passo, pad) => h("label", { class: "nc-aj" }, h("span", { text: rot }), h("input", { type: "range", min, max, step: passo, value: f[k] ?? pad, oninput: e => salvarFoto(pid, { [k]: +e.target.value }) }));
+      return h("div", { class: "nc-ctl" },
+        h("b", { text: (x.num != null && x.num !== "" ? "#" + x.num + " " : "") + x.nome }),
+        h("div", { class: "t-linha" },
+          f.foto ? h("img", { class: "nc-mini", src: f.foto, alt: "" }) : h("span", { class: "cap", text: "Sem foto" }),
+          h("button", { type: "button", class: "ghost t-mini", onclick: () => inp.click() }, f.foto ? "Trocar foto" : "+ Foto"),
+          f.foto && h("button", { type: "button", class: "ghost t-mini", onclick: () => { salvarFoto(pid, { foto: null }, true); redesenhar(); } }, "Tirar"), inp,
+          h("select", { "aria-label": "Posição de " + x.nome, onchange: e => salvarFoto(pid, { pos: e.target.value }, true) }, h("option", { value: "" }, "Posição"), K.POSICOES.map(p => h("option", { value: p, selected: f.pos === p }, p)))),
+        f.foto && h("div", { class: "nc-ajs" }, faixa("Zoom", "z", 0.5, 2.5, 0.02, 1), faixa("Esq. / dir.", "x", -60, 60, 1, 0), faixa("Sobe / desce", "y", -50, 50, 1, 0),
+          h("button", { type: "button", class: "ghost t-mini", onclick: () => { salvarFoto(pid, { z: 1, x: 0, y: 0 }, true); redesenhar(); } }, "Centralizar")));
+    };
+    const caixaPrev = h("div", { class: "nc-prev" });
+    cdStatus = h("span", { class: "nc-status" });
+    const urlCard = urlPlacar() + "&so=card";
+    const det = h("details", { class: "t-card t-form av-cards", open: cdAberto, ontoggle: e => { cdAberto = e.target.open; if (cdAberto) desenharCards(); } },
+      h("summary", { text: "Cards de jogadores na live (estilo NBA)" }),
+      cdStatus,
+      h("div", { class: "chips" }, K.MODELOS.map(([k, r]) => h("button", { type: "button", "aria-pressed": String(cd.modelo === k), onclick: () => { if (cd.modelo !== k && (K.ROTULOS[cd.modelo].includes(cd.rot) || !cd.rot)) cd.rot = K.ROTULOS[k][0]; cd.modelo = k; redesenhar(); } }, r))),
+      !jl.length && h("p", { class: "cap", text: MANUAL ? "Cadastre os jogadores no placar à mão (Jogadores e faltas) ou confirme nomes na lista do treino." : "Escolha um torneio com equipes e atletas (aba Equipes) ou comece a simulação." }),
+      selJog("p1", mu ? "Jogador da esquerda" : "Jogador"),
+      mu && selJog("p2", "Jogador da direita"),
+      h("div", { class: "t-lbl" }, "Estatísticas (até 3)", h("div", { class: "chips" }, K.STATS.map(([k, r]) => h("button", { type: "button", title: r, "aria-pressed": String(cd.st.includes(k)), onclick: () => { cd.st = cd.st.includes(k) ? cd.st.filter(x => x !== k) : [...cd.st, k].slice(-3); if (!cd.st.length) cd.st = ["PTS"]; redesenhar(); } }, k)))),
+      h("div", { class: "av-times" },
+        h("label", { class: "t-lbl" }, "Faixa / título", h("input", { value: cd.rot, maxlength: 40, list: "nc-rots", oninput: e => { cd.rot = e.target.value; desenharCards(); } }), h("datalist", { id: "nc-rots" }, K.ROTULOS[cd.modelo].map(r => h("option", { value: r })))),
+        h("label", { class: "t-lbl" }, "Tempo na tela", h("select", { onchange: e => { cd.dur = +e.target.value; } }, [[0, "Até ocultar"], [8, "8 segundos"], [12, "12 segundos"], [20, "20 segundos"]].map(([v, r]) => h("option", { value: v, selected: cd.dur === v }, r))))),
+      caixaPrev,
+      pids.map(fotoCtl),
+      h("p", { class: "cap", text: "Dica: foto em PNG recortada (sem fundo) faz o atleta \"sair\" do card. Foto, posição e enquadramento ficam guardados para as próximas lives. As cores vêm do time (aba Equipes) ou do escudo." }),
+      h("div", { class: "t-linha" },
+        h("button", { type: "button", onclick: () => mostrarCard(true) }, "▶ Mostrar na live"),
+        h("button", { type: "button", class: "danger", onclick: ocultarCard }, "■ Ocultar card"),
+        cardNoAr() && h("button", { type: "button", class: "ghost", onclick: () => mostrarCard(false) }, "Atualizar sem animar"),
+        h("button", { type: "button", class: "ghost", onclick: () => { const e = cdPrev && cdPrev.firstChild; if (e) { e.classList.remove("nc-sem-anim"); e.getAnimations({ subtree: true }).forEach(a => a.cancel()); K.entrar(e); } } }, "Testar animação")),
+      h("details", { class: "av-ov" }, h("summary", { text: "Link dos cards para o PRISM / OBS" }),
+        h("input", { readonly: true, value: urlCard, onfocus: e => e.target.select() }),
+        h("div", { class: "t-linha" }, h("button", { type: "button", class: "ghost", onclick: () => { navigator.clipboard && navigator.clipboard.writeText(urlCard).then(() => toast("Link dos cards copiado."), () => toast(urlCard)); } }, "Copiar link dos cards"),
+          h("a", { class: "av-btn ghost", href: urlCard, target: "_blank", rel: "noopener" }, "Abrir")),
+        h("p", { class: "cap", text: "No PRISM: Widget › Web, cole o link e deixe em tela cheia (16:9). O fundo é transparente; o card entra e sai quando você toca em Mostrar/Ocultar aqui. No OBS: fonte Navegador 1920x1080. Para cards e placar na mesma fonte, use o link do placar com &card=1." })));
+    // a prévia é o mesmo palco 1920x1080 do overlay, reduzido para a largura do cartão
+    requestAnimationFrame(() => { if (!caixaPrev.isConnected) return; caixaPrev.textContent = ""; cdPrev = K.palco(caixaPrev); desenharCards(); });
+    return det;
   }
 
   return { tela, elemento: sec, estado: () => E };

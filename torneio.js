@@ -409,7 +409,19 @@ export function montarTorneio(ctx) {
     return h("div", { class: "t-escbloco" },
       eq.escudo ? h("img", { class: "t-esc t-esc-g", src: eq.escudo, alt: "Escudo de " + eq.nome }) : h("span", { class: "t-esc-vazio", "aria-hidden": "true", text: "escudo" }),
       h("button", { type: "button", class: "ghost t-mini", onclick: () => inp.click() }, eq.escudo ? "Trocar escudo" : "+ Escudo"),
-      eq.escudo && h("button", { type: "button", class: "ghost t-mini", onclick: () => salvarEsc(null) }, "Tirar"), inp);
+      eq.escudo && h("button", { type: "button", class: "ghost t-mini", onclick: () => salvarEsc(null) }, "Tirar"), inp,
+      ctx.coresTime !== false && blocoCores(eq));
+  }
+  // cores do time (equipe.cor1 / equipe.cor2): usadas nos cards de jogadores da live; "Do escudo" pega as cores da imagem
+  function blocoCores(eq) {
+    const salvarCor = (k, v) => salvarTorneio({ equipes: T.equipes.map(x => x.id === eq.id ? { ...x, [k]: v } : x) });
+    return h("span", { class: "t-cores", title: "Cores do time nos cards da transmissão" },
+      h("input", { type: "color", value: eq.cor1 || "#1d4ed8", "aria-label": "Cor principal de " + eq.nome, onchange: e => salvarCor("cor1", e.target.value) }),
+      h("input", { type: "color", value: eq.cor2 || "#f5b301", "aria-label": "Cor secundária de " + eq.nome, onchange: e => salvarCor("cor2", e.target.value) }),
+      eq.escudo && h("button", { type: "button", class: "ghost t-mini", onclick: async () => {
+        try { const K = await import("./cards.js"), c = await K.coresDaImagem(eq.escudo); if (!c) { toast("Não achei cores no escudo."); return; }
+          await salvarTorneio({ equipes: T.equipes.map(x => x.id === eq.id ? { ...x, cor1: c[0], cor2: c[1] } : x) }); toast("Cores do escudo aplicadas."); }
+        catch (err) { console.error(err); toast("Não deu para ler as cores do escudo."); } } }, "Cores do escudo"));
   }
   async function reduzirEscudo(file) {
     const url = URL.createObjectURL(file);

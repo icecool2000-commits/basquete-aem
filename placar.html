@@ -43,6 +43,10 @@ body.baixo{justify-content:flex-end}
 .rz-anel{animation:rzpulsa 1.4s ease-in-out infinite}
 @keyframes rzpulsa{50%{stroke-opacity:.35}}
 body.so-rz #bug,body.so-rz #faixa{display:none!important}
+/* cards de jogadores (estilo NBA): palco 1920x1080 em tela cheia, transparente; &so=card = só os cards */
+body.so-card #bug,body.so-card #faixa,body.so-card #rz{display:none!important}
+body.com-card{position:relative;min-height:100vh;box-sizing:border-box}
+#cards{position:fixed;inset:0;pointer-events:none;z-index:5}
 /* basquete com mesa: posse alternada, faltas de equipe e tempos em cada linha; relógio na etiqueta */
 .bx{display:none;align-items:center;gap:8px;padding:0 12px;height:100%;font-weight:800;font-size:15px;color:#fff;background:rgba(255,255,255,.08);white-space:nowrap}
 body.mesa .bx{display:flex}
@@ -70,6 +74,9 @@ let core; try { core = await import("./torneio-core.js"); } catch (e) { core = a
 let av; try { av = await import("./aovivo.js"); } catch (e) { av = await import("./js/aovivo.js"); }
 let R; try { R = await import("./rodizio.js"); } catch (e) { R = await import("./js/rodizio.js"); }
 let BQ; try { BQ = await import("./basquete.js"); } catch (e) { BQ = await import("./js/basquete.js"); }
+// cards de jogadores: &so=card (só os cards, fonte separada em tela cheia) ou &card=1 (junto com o placar)
+const qs = new URLSearchParams(location.search), COM_CARD = qs.get("so") === "card" || qs.get("card") === "1";
+let K = null; if (COM_CARD) { try { K = await import("./cards.js"); } catch (e) { try { K = await import("./js/cards.js"); } catch (e2) { console.error(e2); } } }
 const q = new URLSearchParams(location.search), APP = q.get("app") || "biribol";
 if (q.get("pos") === "baixo") document.body.classList.add("baixo");
 if (q.get("compacto") === "1") document.body.classList.add("compacto");
@@ -78,6 +85,26 @@ const SO_RZ = q.get("so") === "rodizio" || q.get("so") === "quadra", COM_RZ = SO
 if (SO_RZ) document.body.classList.add("so-rz");
 if (q.get("largura")) document.documentElement.style.setProperty("--rzw", parseInt(q.get("largura"), 10) + "px");
 const db = getFirestore(initializeApp(firebaseConfig));
+let palcoCard = null, cardEl = null, cardVer = null, cardRev = null;
+if (COM_CARD && K) { K.instalarEstilo(); document.body.classList.add("com-card"); if (q.get("so") === "card") document.body.classList.add("so-card");
+  const box = document.createElement("div"); box.id = "cards"; document.body.append(box); palcoCard = K.palco(box); }
+// card na tela: entra animado quando muda "ver", redesenha sem animar quando muda "rev", sai animado ao ocultar
+// (ou sozinho depois de "dur" segundos); os números acompanham a súmula/mesa do jogo em destaque em tempo real
+function pintarCard() {
+  if (!palcoCard) return;
+  const c = E && E.card, vivo = !!(c && c.on && (c.p || []).length && (!c.dur || Date.now() < (c.em || 0) + c.dur * 1000));
+  if (!vivo) { if (cardEl) { const e = cardEl; cardEl = null; cardVer = null; K.sair(e); } return; }
+  const st = (c.p || []).map(p => p && J && K.temStats(J, p.pid) ? K.statsJogo(J, p.pid) : null);
+  if (cardEl && cardVer === c.ver) {
+    if (cardRev !== c.rev) { const novo = K.desenhar(c, st); novo.classList.add("nc-sem-anim"); cardEl.replaceWith(novo); cardEl = novo; cardRev = c.rev; }
+    else K.atualizarValores(cardEl, c, st);
+    return;
+  }
+  const velho = cardEl; cardEl = K.desenhar(c, st); cardVer = c.ver; cardRev = c.rev;
+  if (velho) K.sair(velho);
+  palcoCard.append(cardEl); K.entrar(cardEl);
+}
+setInterval(() => { if (E && E.card && E.card.on) { if (E.manual) J = av.jogoManual(E.manual); if (E.simBq) J = av.simBqNoTempo(E, Date.now()); pintarCard(); } }, 1000);
 const $ = id => document.getElementById(id);
 let E = null, J = null, T = null, chave = "", unsub = null, unsubT = null;
 // marca padrão de cada app (vale antes da primeira transmissão)
@@ -115,6 +142,7 @@ function pintarRodizio() {
 }
 function pintar() {
   pintarRodizio();
+  try { if (E && E.manual) J = av.jogoManual(E.manual); if (E && E.simBq) J = av.simBqNoTempo(E, Date.now()); pintarCard(); } catch (e) { console.error(e); }
   const bug = $("bug"), faixa = $("faixa");
   if (E && E.manual) J = av.jogoManual(E.manual);
   if (E && E.sim) J = av.simNoTempo(E.esporte || "biribol", E, Date.now());
