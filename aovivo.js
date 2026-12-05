@@ -70,10 +70,17 @@ const BQ_AZU = [[4, "Lucas"], [6, "Mateus"], [7, "Nicolas"], [8, "Otávio"], [9,
 const SEG_Q = 600, VEL = 10, PAUSA = 5; // segundos de jogo por quarto, velocidade, intervalo real entre quartos
 const rngDe = seed => { let x = (seed >>> 0) || 7; return () => { x ^= x << 13; x >>>= 0; x ^= x >> 17; x ^= x << 5; x >>>= 0; return x / 4294967296; }; };
 const cacheBq = {};
-function linhaDoTempoBq(seed) {
-  if (cacheBq[seed]) return cacheBq[seed];
+// atletas da simulação: E.simBq.atl = {a:[{id,nome,num}], b:[...]} (equipes reais do torneio) ou os fictícios (Laranja x Azul)
+const atlSimBq = sb => {
+  if (sb && sb.atl && (sb.atl.a || []).length && (sb.atl.b || []).length) return sb.atl;
+  return { a: BQ_LAR.map(([n, nome]) => ({ id: "sbq-a" + n, nome, num: n })), b: BQ_AZU.map(([n, nome]) => ({ id: "sbq-b" + n, nome, num: n })) };
+};
+function linhaDoTempoBq(seed, atl) {
+  atl = atl || atlSimBq(null);
+  const chave = seed + "|" + atl.a.map(x => x.id).join(",") + "|" + atl.b.map(x => x.id).join(",");
+  if (cacheBq[chave]) return cacheBq[chave];
   const rnd = rngDe(seed), pick = a => a[Math.floor(rnd() * a.length)];
-  const ids = { a: BQ_LAR.map(x => "sbq-a" + x[0]), b: BQ_AZU.map(x => "sbq-b" + x[0]) }, quadra = { a: ids.a.slice(0, 5), b: ids.b.slice(0, 5) };
+  const ids = { a: atl.a.map(x => x.id), b: atl.b.map(x => x.id) }, quadra = { a: ids.a.slice(0, 5), b: ids.b.slice(0, 5) };
   const ini = { a: [...quadra.a], b: [...quadra.b] }, salto = rnd() < 0.5 ? "a" : "b", fal = {}, ev = [], pts = { a: 0, b: 0 };
   const out = []; // { t (s reais), q, dt (s de jogo no quarto), e: evento da mesa | {pts:[aid, v, l]} }
   let seta = salto === "a" ? "b" : "a", q = 0, quartos = ["1Q", "2Q", "3Q", "4Q"], tempos = { a: [], b: [] };
@@ -106,13 +113,13 @@ function linhaDoTempoBq(seed) {
     if (q === quartos.length - 1 && pts.a === pts.b && quartos.length < 7) quartos.push("P" + (quartos.length - 3)); // empate: prorrogação
   }
   const fimT = (quartos.length) * (SEG_Q / VEL + PAUSA);
-  return (cacheBq[seed] = { out, ini, salto, quartos, fimT, ids });
+  return (cacheBq[chave] = { out, ini, salto, quartos, fimT, ids });
 }
 export const simBqSegundos = (E, agora) => !E || !E.simBq ? 0 : E.simBq.parado != null ? E.simBq.parado : Math.max(0, (agora - E.simBq.inicio) / 1000);
 export function simBqNoTempo(E, agora) {
   if (!E || !E.simBq) return null;
-  const L = linhaDoTempoBq(E.simBq.seed), t = simBqSegundos(E, agora);
-  const atl = {}; BQ_LAR.forEach(([n, nome], i) => atl["sbq-a" + n] = { nome, num: n, cap: i === 0 }); BQ_AZU.forEach(([n, nome], i) => atl["sbq-b" + n] = { nome, num: n, cap: i === 0 });
+  const AT = atlSimBq(E.simBq), L = linhaDoTempoBq(E.simBq.seed, AT), t = simBqSegundos(E, agora);
+  const atl = {}; ["a", "b"].forEach(l => AT[l].forEach((x, i) => atl[x.id] = { nome: x.nome, num: x.num ?? i + 4, cap: i === 0, lado: l }));
   const periodos = L.quartos.map(n => ({ n, a: 0, b: 0 })), stats = {}, ev = [];
   const qi = Math.min(L.quartos.length - 1, Math.floor(t / (SEG_Q / VEL + PAUSA))), dentro = t - qi * (SEG_Q / VEL + PAUSA);
   let ultimo = 0;
@@ -122,7 +129,7 @@ export function simBqNoTempo(E, agora) {
   const fim = t >= L.fimT - PAUSA, dur = /^P/.test(L.quartos[qi]) ? 300 : SEG_Q;
   const rest = fim ? 0 : Math.max(0, Math.round(dur - dentro * VEL)), p24 = Math.max(0, 24 - Math.round((t - ultimo) * VEL) % 25);
   const pausa = E.simBq.parado != null;
-  return { id: "simbq", a: "A", b: "B", status: fim ? "encerrado" : "andamento", periodos, stats, simAtl: atl, capitaes: { a: "sbq-a4", b: "sbq-b4" },
+  return { id: "simbq", a: "A", b: "B", status: fim ? "encerrado" : "andamento", periodos, stats, simAtl: atl, capitaes: { a: AT.a[0].id, b: AT.b[0].id },
     mesa: { q: L.quartos[qi], ini: L.ini, salto: L.salto, ev, pend: null, rel: { rest, rod: false, p: p24, em: agora } }, simPausado: pausa, simFim: fim };
 }
 
@@ -468,15 +475,30 @@ export function montarAoVivo(ctx) {
   }
   // ----- simulação do basquete -----
   setInterval(() => { if (!E || !E.aoVivo || !E.simBq || E.simBq.parado != null || !sec.isConnected) return; atualizar(); }, 1000);
+  let simEq = null; // equipes escolhidas para a simulação {a, b} (ids das equipes do torneio aberto; "" = fictícias)
   function cartaoSimBq() {
+    const T = !MANUAL && ctx.torneio ? ctx.torneio() : null, eqs = ((T && T.equipes) || []).filter(e => (e.atletas || []).length >= 5);
+    if (!simEq || (simEq.a && !eqs.some(e => e.id === simEq.a)) || (simEq.b && !eqs.some(e => e.id === simEq.b))) {
+      const doJ = jogo && eqs.some(e => e.id === jogo.a) && eqs.some(e => e.id === jogo.b);
+      simEq = eqs.length >= 2 ? { a: doJ ? jogo.a : eqs[0].id, b: doJ ? jogo.b : eqs[1].id } : { a: "", b: "" };
+    }
+    const sel = l => h("select", { onchange: e => { simEq[l] = e.target.value; } }, eqs.map(e => h("option", { value: e.id, selected: simEq[l] === e.id }, e.nome)));
     return h("div", { class: "t-card t-form" },
       h("h3", { text: "Testar sem jogo real" }),
       E && E.aoVivo && h("p", { class: "cap", text: "Há uma transmissão marcada como no ar: a simulação toma o lugar dela até você começar outra." }),
-      h("p", { class: "cap", text: "Simula um jogo completo (Equipe Laranja x Equipe Azul) em tempo acelerado: cada quarto dura cerca de 1 minuto, com cestas de 2 e de 3, faltas, lances livres, BÔNUS, tempos, substituições e posse alternada. Aparece aqui e no placar da live (Prism/Streamlabs/OBS). Nada entra no torneio." }),
+      eqs.length >= 2 ? h("div", { class: "av-times" }, h("label", { class: "t-lbl" }, "Equipe A", sel("a")), h("label", { class: "t-lbl" }, "Equipe B", sel("b"))) : null,
+      h("p", { class: "cap", text: "Simula um jogo completo " + (eqs.length >= 2 ? "entre as equipes escolhidas (nomes, escudos e atletas do torneio)" : "(Equipe Laranja x Equipe Azul)") + " em tempo acelerado: cada quarto dura cerca de 1 minuto, com cestas de 2 e de 3, faltas, lances livres, BÔNUS, tempos, substituições e posse alternada. Aparece aqui, no placar e nos cards da live (Prism/Streamlabs/OBS). Nada entra no torneio." }),
       h("button", { type: "button", onclick: async () => {
-        try { await setDoc(refEstado, { aoVivo: true, titulo: "Teste de transmissão", inicio: Date.now(), videoId: null, videoIdAuto: null, igAtivo: false, col, torneioId: null, jogoId: null, torneioNome: null, escudoA: null, escudoB: null,
-          nomeA: "Equipe Laranja", nomeB: "Equipe Azul", rotulo: "Simulação", esporte, marca: ctx.marca || null, manual: null, sim: null, simAuto: null,
-          simBq: { inicio: Date.now(), seed: Math.floor(Math.random() * 1e9), parado: null }, atualizado: Date.now() }, { merge: true });
+        const ea = eqs.find(e => e.id === simEq.a), eb = eqs.find(e => e.id === simEq.b);
+        if (ea && eb && ea.id === eb.id) { toast("Escolha duas equipes diferentes."); return; }
+        const lista = e => (e.atletas || []).map((a, i) => ({ id: a.id, nome: a.nome, num: a.num ?? null }))
+          .sort((x, y) => (x.id === e.capitao ? -1 : y.id === e.capitao ? 1 : 0));
+        const reais = ea && eb;
+        try { await setDoc(refEstado, { aoVivo: true, titulo: "Teste de transmissão", inicio: Date.now(), videoId: null, videoIdAuto: null, igAtivo: false, col, torneioId: null, jogoId: null, torneioNome: reais && T ? T.nome : null,
+          escudoA: reais ? ea.escudo || null : null, escudoB: reais ? eb.escudo || null : null,
+          nomeA: reais ? ea.nome : "Equipe Laranja", nomeB: reais ? eb.nome : "Equipe Azul", rotulo: "Simulação", esporte, marca: ctx.marca || null, manual: null, sim: null, simAuto: null,
+          simBq: { inicio: Date.now(), seed: Math.floor(Math.random() * 1e9), parado: null, atl: reais ? { a: lista(ea), b: lista(eb) } : null,
+            cores: reais ? { a: [ea.cor1 || null, ea.cor2 || null], b: [eb.cor1 || null, eb.cor2 || null] } : null }, atualizado: Date.now() }, { merge: true });
           rasc = null; painelSujo = true; toast("Simulação no ar: o jogo anda sozinho (1 quarto ≈ 1 minuto)."); }
         catch (e) { console.error(e); toast("Não deu para começar. Verifique se você está logado como editor."); }
       } }, "Simular partida"));
@@ -728,8 +750,10 @@ export function montarAoVivo(ctx) {
   function jogadoresCard() {
     const out = [], add = x => { if (x && x.pid && !out.some(y => y.pid === x.pid)) out.push(x); };
     if (E && E.simBq) {
-      const J = jogoCards(); Object.entries((J && J.simAtl) || {}).forEach(([id, a]) => { const l = id.startsWith("sbq-a") ? "a" : "b";
-        add({ pid: id, lado: l, nome: a.nome, num: a.num, eq: l === "a" ? E.nomeA || "Equipe Laranja" : E.nomeB || "Equipe Azul", escudo: null, c: l === "a" ? ["#ec6a2c", "#1d1d1f"] : ["#2a6fdb", "#0d1b3a"] }); });
+      const J = jogoCards(), cs = E.simBq.cores || {}, esc = l => (l === "a" ? E.escudoA : E.escudoB) || null;
+      const cor = l => cs[l] && cs[l][0] ? [cs[l][0], cs[l][1] || cs[l][0]] : esc(l) && coresAuto(esc(l)) || (l === "a" ? ["#ec6a2c", "#1d1d1f"] : ["#2a6fdb", "#0d1b3a"]);
+      Object.entries((J && J.simAtl) || {}).forEach(([id, a]) => { const l = a.lado || (id.startsWith("sbq-a") ? "a" : "b");
+        add({ pid: id, lado: l, nome: a.nome, num: a.num, eq: l === "a" ? E.nomeA || "Equipe Laranja" : E.nomeB || "Equipe Azul", escudo: esc(l), c: cor(l) }); });
       return out;
     }
     if (MANUAL) {
