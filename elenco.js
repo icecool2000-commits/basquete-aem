@@ -96,7 +96,7 @@ export function criarElenco(o) {
   // botões com foto para escolher atletas (organizador monta a lista; atleta toca no próprio nome)
   function seletor({ titulo, dica, excluir, aoEscolher, aberto: abre }) {
     const fora = new Set([...(excluir || [])].map(n => chave(canon(n))));
-    const xs = lista().filter(x => !fora.has(chave(x.nome)));
+    const xs = lista().filter(x => !fora.has(chave(x.nome))).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR", { sensitivity: "base" }));
     if (!xs.length) return null;
     const grade = el("div", { class: "el-grade" });
     const pintar = q => {
