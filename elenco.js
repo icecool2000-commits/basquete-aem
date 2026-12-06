@@ -155,5 +155,40 @@ export function criarElenco(o) {
     return det;
   }
 
-  return { canon, avatar, lista, seletor, gerenciar, autoCadastrar, carregou: () => carregou, chave };
+  // imagem da lista com as fotos (para mandar no grupo do WhatsApp pelo compartilhar do celular)
+  async function imagemLista(texto, linhas, o = {}) {
+    const css = getComputedStyle(document.documentElement), v = (n, d) => (css.getPropertyValue(n) || "").trim() || d;
+    const cor = { bg: v("--bg", "#111"), sup: v("--surface", "#1c1c1e"), fg: v("--fg", "#fff"), mut: v("--muted", "#aaa"), ac: v("--accent", "#d81f2a"), lin: v("--line", "#333") };
+    const ls = String(texto).split("\n").map(l => l.replace(/\*/g, "").trim());
+    const iC = ls.findIndex(l => /Confirmados/.test(l)), cab = o.cab || ls.slice(0, iC < 0 ? 4 : iC).filter(Boolean), rod = o.rodape != null ? o.rodape : ls.find(l => /Confirme/.test(l)) || "";
+    const W = 1080, P = 56, LH = 104, topo = 150 + cab.length * 46, H = topo + 70 + Math.max(1, linhas.length) * LH + (rod ? 120 : 50);
+    const c = document.createElement("canvas"); c.width = W; c.height = H; const g = c.getContext("2d");
+    const fonte = (px, peso) => peso + " " + px + "px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
+    const img = src => new Promise(ok => { if (!src) return ok(null); const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src; });
+    g.fillStyle = cor.bg; g.fillRect(0, 0, W, H);
+    g.fillStyle = cor.ac; g.fillRect(0, 0, W, 14);
+    const logo = await img((document.querySelector('link[rel="apple-touch-icon"]') || {}).href);
+    if (logo) { g.save(); g.beginPath(); g.arc(P + 50, 100, 50, 0, 7); g.clip(); g.drawImage(logo, P, 50, 100, 100); g.restore(); }
+    let y = 78; const x0 = logo ? P + 130 : P;
+    cab.forEach((l, i) => { g.fillStyle = i === 0 ? cor.fg : i === 1 ? cor.ac : cor.mut; g.font = fonte(i === 0 ? 40 : i === 1 ? 34 : 30, i < 2 ? "800" : "500"); g.fillText(l, i < 2 ? x0 : P, y, W - (i < 2 ? x0 : P) - P); y += i === 1 ? 70 : 46; });
+    y = Math.max(y, topo) ; g.fillStyle = cor.fg; g.font = fonte(34, "800"); g.fillText(o.secao || "✅ Confirmados (" + linhas.length + ")", P, y); y += 30;
+    for (let i = 0; i < linhas.length; i++) {
+      const r = linhas[i], yy = y + i * LH;
+      g.fillStyle = i % 2 ? cor.bg : cor.sup; g.beginPath(); g.roundRect ? g.roundRect(P - 16, yy, W - 2 * P + 32, LH - 12, 18) : g.rect(P - 16, yy, W - 2 * P + 32, LH - 12); g.fill();
+      const cy = yy + (LH - 12) / 2;
+      g.fillStyle = cor.ac; g.font = fonte(34, "800"); g.textAlign = "right"; g.fillText(r.pos != null ? String(r.pos) : String(i + 1), P + 40, cy + 12); g.textAlign = "left";
+      const cx = P + 100, R = 38, m = await img(miniDeNome(r.nome));
+      g.save(); g.beginPath(); g.arc(cx, cy, R, 0, 7); g.closePath();
+      if (m) { g.clip(); g.drawImage(m, cx - R, cy - R, 2 * R, 2 * R); }
+      else { g.fillStyle = corDe(canon(r.nome)); g.fill(); g.fillStyle = "#fff"; g.font = fonte(28, "800"); g.textAlign = "center"; g.fillText(iniciais(canon(r.nome)), cx, cy + 10); g.textAlign = "left"; }
+      g.restore();
+      let dir = W - P;
+      if (r.extra) { g.fillStyle = cor.mut; g.font = fonte(30, "600"); g.textAlign = "right"; g.fillText(r.extra, W - P, cy + 11); g.textAlign = "left"; dir -= g.measureText(r.extra).width + 24; }
+      g.fillStyle = r.faltou ? cor.mut : cor.fg; g.font = fonte(38, "700"); g.fillText(r.nome + (r.faltou ? "  🙈" : ""), cx + R + 26, cy + 13, dir - cx - R - 26);
+    }
+    if (rod) { g.fillStyle = cor.mut; g.font = fonte(28, "500"); g.fillText(rod, P, H - 50, W - 2 * P); }
+    return await new Promise(ok => c.toBlob(ok, "image/png"));
+  }
+
+  return { canon, avatar, lista, seletor, gerenciar, autoCadastrar, imagemLista, carregou: () => carregou, chave };
 }

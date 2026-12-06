@@ -244,6 +244,12 @@ ol.list .nome{display:inline-flex;align-items:center}
 .el-mini{padding:6px 10px;font-size:13px}
 .el-esc{margin-top:8px}
 .el-escl{display:flex;justify-content:space-between;align-items:center;padding:4px 0}
+ol.list .el-av{width:40px;height:40px;font-size:13px;margin-right:10px}
+#wa-foto{width:100%;margin-top:8px}
+#rk-table .nome .el-av,.hb .nm .el-av{width:30px;height:30px;margin-right:8px;font-size:11px}
+#rk-table td.nome-col .nome,.hb .nm{display:flex;align-items:center;min-width:0}
+#rk-table td.nome-col .nome .el-av{flex:none}
+#wa-rk-foto{width:100%;margin-top:8px}
 </style>
 </head>
 <body>
@@ -428,6 +434,7 @@ ol.list .nome{display:inline-flex;align-items:center}
     <div class="actions">
       <button type="button" class="ghost" id="copy">Copiar lista</button>
       <a class="btn wa" id="wa-link2" href="#" target="_blank" rel="noopener">Mandar lista no grupo</a>
+      <button type="button" class="btn wa" id="wa-foto">📸 Mandar lista com fotos</button>
     </div>
 
     <div id="elenco-ger"></div>
@@ -448,6 +455,7 @@ ol.list .nome{display:inline-flex;align-items:center}
     <div class="actions">
       <button type="button" class="ghost" id="copy-rk">Copiar ranking</button>
       <a class="btn wa" id="wa-rk" href="#" target="_blank" rel="noopener">Mandar ranking no grupo</a>
+      <button type="button" class="btn wa" id="wa-rk-foto">📸 Mandar ranking com fotos</button>
     </div>
   </section>
 
@@ -1018,7 +1026,7 @@ function renderRanking(){
     vals.forEach((v,i)=>{
       const td=document.createElement("td"); td.className=cols[i][2];
       if (i===0){ const s=document.createElement("span"); s.textContent=v; td.append(s); }
-      else if (i===1){ const nm=document.createElement("span"); nm.className="nome"; nm.textContent=v; nm.title=v;
+      else if (i===1){ const nm=document.createElement("span"); nm.className="nome"; nm.textContent=v; nm.title=v; nm.prepend(EL.avatar(v));
         const bar=document.createElement("div"); bar.className="bar"; const b=document.createElement("i"); b.style.width=(p.total/max*100)+"%"; bar.append(b); td.append(nm,bar); }
       else td.textContent=v;
       tr.append(td);
@@ -1119,7 +1127,7 @@ function renderMetricas(){
     if (a.n!==last5){ pos5=i+1; last5=a.n; }
     const row=document.createElement("div"); row.className="hb"+(pos5===1?" p1":""); row.title=a.nome+": "+a.n+(a.n===1?" presença":" presenças")+" ("+Math.round(a.n/nT*100)+"% dos treinos)";
     const ps=document.createElement("span"); ps.className="pos"; ps.textContent=pos5+"º"; ps.style.gridRow="1/3";
-    const nm=document.createElement("span"); nm.className="nm"; nm.textContent=a.nome;
+    const nm=document.createElement("span"); nm.className="nm"; nm.textContent=a.nome; nm.prepend(EL.avatar(a.nome));
     const tr=document.createElement("div"); tr.className="trk"; const bi=document.createElement("i"); bi.style.width=(a.n/top[0].n*100)+"%"; tr.append(bi);
     const q=document.createElement("div"); q.className="q"; const qb=document.createElement("b"); qb.textContent=a.n; const qs=document.createElement("small"); qs.textContent=Math.round(a.n/nT*100)+"%"; q.append(qb,qs);
     row.append(ps,nm,q,tr); t5.append(row);
@@ -1173,6 +1181,39 @@ function renderSeletores(){
   const b=$("elenco-meu"); b.textContent="";
   if (!meuNome && !fechado){ const s=EL.seletor({ titulo:"Ou toque no seu nome", excluir:rows.map(p=>p.nome), aoEscolher: n=>{ $("nome").value=n; $("form-confirm").requestSubmit(); } }); if (s) b.append(s); }
 }
+// imagem da lista com as fotos dos atletas (compartilhar do celular → WhatsApp; no computador baixa a imagem)
+$("wa-foto").onclick = async ()=>{
+  if (!atual) return;
+  const b=$("wa-foto"); b.disabled=true;
+  try{
+    const rows=lista(atual), t=textoTreino();
+    const blob=await EL.imagemLista(t, rows.map(r=>({nome:r.nome, faltou:r.faltou})));
+    await compartilharImagem(blob, "lista-"+String(atual).replace(/[^0-9a-z-]/gi,"")+".png", t);
+  }catch(e){ console.error(e); toast("Não deu para gerar a imagem da lista."); }
+  finally{ b.disabled=false; }
+};
+async function compartilharImagem(blob, nome, texto){
+  const f=new File([blob], nome, {type:"image/png"});
+  if (navigator.canShare && navigator.canShare({files:[f]})){
+    try{ await navigator.share({files:[f], text:texto}); }catch(e){ if (e && e.name!=="AbortError") throw e; }
+  } else {
+    const a=document.createElement("a"); a.href=URL.createObjectURL(f); a.download=nome; document.body.append(a); a.click(); a.remove();
+    setTimeout(()=>URL.revokeObjectURL(a.href), 4000);
+    toast("Imagem baixada. Mande no grupo pelo WhatsApp.");
+  }
+}
+// ranking com fotos (mesma imagem, com a posição/medalha e o total de presenças)
+$("wa-rk-foto").onclick = async ()=>{
+  const b=$("wa-rk-foto"); b.disabled=true;
+  try{
+    const t=textoRanking(), {arr}=calcRanking(), ls=t.split("\n"), fim=ls.indexOf("");
+    const med={1:"🥇",2:"🥈",3:"🥉"};
+    const blob=await EL.imagemLista(t, arr.map(p=>({nome:p.nome, pos: med[p.pos]||p.pos+"º", extra: p.total+(p.total===1?" presença":" presenças")})),
+      { cab: ls.slice(0, fim<0?3:fim).map(l=>l.replace(/\*/g,"").trim()).filter(Boolean), secao: "🏆 Ranking", rodape: "👉 "+location.origin+location.pathname });
+    await compartilharImagem(blob, "ranking.png", t);
+  }catch(e){ console.error(e); toast("Não deu para gerar a imagem do ranking."); }
+  finally{ b.disabled=false; }
+};
 function renderAll(){
   renderSelect(); renderTreino(); renderElenco(); EL.autoCadastrar(); renderPeriodos(); renderRanking(); renderHist(); if (!$("p-met").hidden) renderMetricas();
   const dl=$("nomes-conhecidos"); dl.textContent=""; nomesConhecidos().forEach(n=>{ const o=document.createElement("option"); o.value=n; dl.append(o); });
