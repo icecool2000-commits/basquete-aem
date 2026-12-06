@@ -217,6 +217,33 @@ footer{display:flex;justify-content:center;gap:12px;flex-wrap:wrap;font-size:13p
 .ab-slogan span{opacity:0;will-change:opacity,transform}
 .ab-slogan span b{color:#e8333a;font-weight:400}
 .ab-pular{position:relative;background:transparent;color:#bbb;border:1px solid #444;border-radius:999px;padding:6px 16px;font-size:13px;min-height:0}
+/* elenco do treino (elenco.js) */
+.el-av{width:28px;height:28px;border-radius:50%;object-fit:cover;flex:none;display:inline-grid;place-items:center;vertical-align:middle;margin-right:8px;font-size:11px;font-weight:700;color:#fff;background:var(--soft)}
+ol.list .nome{display:inline-flex;align-items:center}
+.el-av.el-g{width:44px;height:44px;margin:0;font-size:15px}
+.el-sel,.el-ger{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:10px 0;background:var(--surface)}
+.el-sel summary,.el-ger summary{cursor:pointer;font-weight:600}
+.el-sel .sub,.el-ger .sub{margin:6px 0}
+.el-busca{width:100%;margin:8px 0;box-sizing:border-box}
+.el-grade{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.el-chip{display:inline-flex;align-items:center;gap:0;padding:4px 10px 4px 4px;border-radius:999px;border:1px solid var(--line);background:var(--soft);color:var(--fg);font-size:14px;min-height:36px}
+.el-chip .el-av{margin-right:6px}
+.el-chip:disabled{opacity:.4}
+.el-add{display:flex;gap:8px;margin:8px 0}
+.el-add input{flex:1;min-width:0}
+.el-lista{list-style:none;margin:0;padding:0}
+.el-lista>li{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
+.el-lista>li.el-ed{display:block;border-top:0;padding:0 0 10px}
+.el-ed form{display:grid;gap:8px}
+.el-ed label{display:grid;gap:4px;font-size:12px;color:var(--muted)}
+.el-acoes{display:flex;flex-wrap:wrap;gap:8px}
+.el-info{flex:1;min-width:0}
+.el-info b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.el-foto{position:relative;padding:0;border:0;background:none;border-radius:50%;width:44px;height:44px;flex:none}
+.el-cam{position:absolute;right:-4px;bottom:-4px;font-size:13px;background:var(--surface);border-radius:50%;line-height:1;padding:2px}
+.el-mini{padding:6px 10px;font-size:13px}
+.el-esc{margin-top:8px}
+.el-escl{display:flex;justify-content:space-between;align-items:center;padding:4px 0}
 </style>
 </head>
 <body>
@@ -374,6 +401,7 @@ footer{display:flex;justify-content:center;gap:12px;flex-wrap:wrap;font-size:13p
         <button type="submit" id="btn-confirm">Confirmar presença</button>
       </form>
       <datalist id="nomes-conhecidos"></datalist>
+      <div id="elenco-meu"></div>
     </div>
 
     <div class="confirm-box done" id="box-done" hidden>
@@ -391,6 +419,7 @@ footer{display:flex;justify-content:center;gap:12px;flex-wrap:wrap;font-size:13p
         <button type="submit">Adicionar</button>
       </div>
     </form>
+    <div id="elenco-sel"></div>
 
     <p class="note" id="past-note" hidden></p>
 
@@ -400,6 +429,8 @@ footer{display:flex;justify-content:center;gap:12px;flex-wrap:wrap;font-size:13p
       <button type="button" class="ghost" id="copy">Copiar lista</button>
       <a class="btn wa" id="wa-link2" href="#" target="_blank" rel="noopener">Mandar lista no grupo</a>
     </div>
+
+    <div id="elenco-ger"></div>
 
     <div class="install" id="install" hidden>
       <p><b>Instale o app no celular</b></p>
@@ -582,6 +613,7 @@ import { initializeFirestore, persistentLocalCache, collection, collectionGroup,
 import { firebaseConfig, ADMIN_EMAILS } from "./config.js";
 import { montarTorneio } from "./torneio.js";
 import { montarAoVivo } from "./aovivo.js";
+import { criarElenco } from "./elenco.js";
 import { DOMINIO, entrarEditor, trocarSenha, criarEditor, ouvirEditores, ouvirSouEditor, removerEditor, usuarioDe, mudarPapel, nomePapel } from "./acesso.js";
 
 const app = initializeApp(firebaseConfig);
@@ -730,6 +762,7 @@ function minhaPresencaPorNome(){ return meuNome ? lista(atual).find(p=>key(p.nom
 
 function renderTreino(){
   if (!atual) return;
+  renderSeletores();
   const rows=lista(atual), loc=localDe(atual), AM=ehAm(atual), a=amDe(atual);
   $("i-dia").textContent = diaSemana(atual)+" "+curto(dataDe(atual));
   $("i-hora").textContent = horaDe(atual);
@@ -778,7 +811,7 @@ function renderTreino(){
     if (user && r.uid===user.uid) li.className="mine";
     const n=document.createElement("span"); n.className="n"; n.textContent=i+1;
     const dv=document.createElement("div");
-    const nm=document.createElement("span"); nm.className="nome"; nm.textContent=r.nome;
+    const nm=document.createElement("span"); nm.className="nome"; nm.textContent=r.nome; nm.prepend(EL.avatar(r.nome));
     const h=document.createElement("span"); h.className="sub";
     h.textContent = r.em ? new Date(r.em).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}) : "enviando…";
     dv.append(nm,h); li.append(n,dv);
@@ -792,7 +825,7 @@ function renderTreino(){
 }
 
 async function adicionar(nome, comoAdmin){
-  nome = limpa(nome);
+  nome = EL.canon(limpa(nome));
   if (nome.length < 2){ toast("Digite um nome."); return false; }
   const conhecido = nomesConhecidos().find(x=>key(x)===key(nome)); if (conhecido) nome = conhecido;
   if (lista(atual).some(p=>key(p.nome)===key(nome))){ toast(nome+" já está na lista."); return false; }
@@ -1123,8 +1156,25 @@ function renderMetricas(){
 
 /* ---------- comum ---------- */
 function nomesConhecidos(){ const m={}; [...todas, ...presAm].sort((a,b)=>a.em-b.em).forEach(p=>m[key(p.nome)]=p.nome); return Object.values(m).sort((a,b)=>a.localeCompare(b,"pt-BR")); }
+/* ---------- elenco: atletas pré-cadastrados com foto e apelidos (elenco.js) ---------- */
+let brutas = [];
+const EL = criarElenco({ db, fs:{ doc, onSnapshot, setDoc }, caminho:["aem_config","elenco"], toast:m=>toast(m), limpa, podeEditar:()=>isAdmin,
+  nomesDasListas:()=>[...new Set(brutas.map(p=>p.nome))],
+  frequencia:()=>{ const f={}; brutas.forEach(p=>{ if(!p.faltou){ const k=key(EL.canon(p.nome)); f[k]=(f[k]||0)+1; } }); return f; },
+  aoMudar:()=>{ if (carregou) recalcNomes(); else renderElenco(); } });
+function recalcNomes(){ if (meuNome) meuNome = EL.canon(meuNome); const t = brutas.map(p=>({...p, nome: EL.canon(p.nome)})); todas = t.filter(p=>!p.am); presAm = t.filter(p=>p.am); renderAll(); }
+function renderElenco(){ const box=$("elenco-ger"); if (!box || box.contains(document.activeElement)) return; box.replaceChildren(...[EL.gerenciar()].filter(Boolean)); }
+function renderSeletores(){
+  if (!atual) return;
+  const rows=lista(atual), fechado=passouDe(atual);
+  const a=$("elenco-sel"); a.textContent="";
+  if (isAdmin){ const s=EL.seletor({ titulo:"Montar a lista com o elenco", dica:"Cada toque põe o atleta na lista deste "+(String(atual).startsWith("am:")?"jogo":"treino")+".", excluir:rows.map(p=>p.nome),
+    aoEscolher: async n=>{ const ok=await adicionar(n,true); if (ok) toast(ok+" adicionado."); else renderSeletores(); } }); if (s) a.append(s); }
+  const b=$("elenco-meu"); b.textContent="";
+  if (!meuNome && !fechado){ const s=EL.seletor({ titulo:"Ou toque no seu nome", excluir:rows.map(p=>p.nome), aoEscolher: n=>{ $("nome").value=n; $("form-confirm").requestSubmit(); } }); if (s) b.append(s); }
+}
 function renderAll(){
-  renderSelect(); renderTreino(); renderPeriodos(); renderRanking(); renderHist(); if (!$("p-met").hidden) renderMetricas();
+  renderSelect(); renderTreino(); renderElenco(); EL.autoCadastrar(); renderPeriodos(); renderRanking(); renderHist(); if (!$("p-met").hidden) renderMetricas();
   const dl=$("nomes-conhecidos"); dl.textContent=""; nomesConhecidos().forEach(n=>{ const o=document.createElement("option"); o.value=n; dl.append(o); });
 }
 function showTab(t){ if (t==="met") renderMetricas(); if (t==="aovivo") montarVivoTreino(); ["treino","ranking","hist","met","aovivo"].forEach(x=>{ $("p-"+x).hidden = x!==t; $("tab-"+x).setAttribute("aria-selected",String(x===t)); }); }
@@ -1259,8 +1309,7 @@ const timer = setTimeout(()=>{ if(!carregou) toast("A lista está demorando. Ver
 onSnapshot(collectionGroup(db,"aem_presencas"), snap=>{
   carregou = true; clearTimeout(timer);
   const tudo = snap.docs.map(s=>{ const x=s.data(); const em = x.em instanceof Timestamp ? x.em.toMillis() : (x.em ? Number(x.em) : Date.now()); const am = s.ref.parent.parent.parent && s.ref.parent.parent.parent.id === "aem_amistosos"; return {dia:(am?"am:":"")+s.ref.parent.parent.id, id:s.id, nome:x.nome, em, uid:x.uid, am}; }).filter(p=>p.nome);
-  todas = tudo.filter(p=>!p.am); presAm = tudo.filter(p=>p.am);
-  renderAll();
+  brutas = tudo; recalcNomes();
 }, e=>{ console.error(e); toast("Não foi possível carregar a lista."); });
 onSnapshot(collection(db,"aem_treinos"), snap=>{ const m={}; snap.docs.forEach(s=>m[s.id]=s.data()); treinosCfg=m; renderTreino(); }, ()=>{});
 onSnapshot(collection(db,"aem_amistosos"), snap=>{ const m={}; snap.docs.forEach(s=>m[s.id]=s.data()); amistosos=m; amCarregou=true; renderSelect(); renderTreino(); }, ()=>{});
