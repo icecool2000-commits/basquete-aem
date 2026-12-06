@@ -72,7 +72,7 @@ body.mesa .bx{display:flex}
 <div id="faixa"><div class="logo"><img id="logo2" alt=""></div><div class="txt"><small id="f1"></small><b id="f2"></b></div></div>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getFirestore, doc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getFirestore, doc, onSnapshot, collection, getDocs } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig } from "./config.js";
 let core; try { core = await import("./torneio-core.js"); } catch (e) { core = await import("./js/torneio-core.js"); }
 let av; try { av = await import("./aovivo.js"); } catch (e) { av = await import("./js/aovivo.js"); }
@@ -81,7 +81,7 @@ let BQ; try { BQ = await import("./basquete.js"); } catch (e) { BQ = await impor
 // cards de jogadores: &so=card (só os cards, fonte separada em tela cheia) ou &card=1 (junto com o placar)
 const qs = new URLSearchParams(location.search), COM_CARD = qs.get("so") === "card" || qs.get("card") === "1";
 // ?v= no import: o navegador do PRISM guarda arquivos em cache por muito tempo; mudou cards.js, suba VER_CARDS
-const VER_CARDS = "20261205b";
+const VER_CARDS = "20261206a";
 let K = null; if (COM_CARD) { try { K = await import("./cards.js?v=" + VER_CARDS); } catch (e) { try { K = await import("./js/cards.js?v=" + VER_CARDS); } catch (e2) { console.error(e2); } } }
 const q = new URLSearchParams(location.search), APP = q.get("app") || "biribol";
 if (q.get("pos") === "baixo") document.body.classList.add("baixo");
@@ -98,7 +98,8 @@ if (COM_CARD && K) { K.instalarEstilo(); document.body.classList.add("com-card")
 // (ou sozinho depois de "dur" segundos); os números acompanham a súmula/mesa do jogo em destaque em tempo real
 function pintarCard() {
   if (!palcoCard) return;
-  const c = E && E.card, vivo = !!(c && c.on && (c.p || []).length && (!c.dur || Date.now() < (c.em || 0) + c.dur * 1000));
+  const man = E && E.card, manVivo = !!(man && man.on && (man.p || []).length && (!man.dur || Date.now() < (man.em || 0) + man.dur * 1000));
+  const ca = rodarAuto(), c = manVivo ? man : ca, vivo = manVivo || !!ca;
   if (!vivo) { if (cardEl) { const e = cardEl; cardEl = null; cardVer = null; K.sair(e); } return; }
   const st = (c.p || []).map(p => p && J && K.temStats(J, p.pid) ? K.statsJogo(J, p.pid) : null);
   if (cardEl && cardVer === c.ver) {
@@ -110,7 +111,70 @@ function pintarCard() {
   if (velho) K.sair(velho);
   palcoCard.append(cardEl); K.entrar(cardEl);
 }
-setInterval(() => { if (E && E.card && E.card.on) { if (E.manual) J = av.jogoManual(E.manual); if (E.simBq) J = av.simBqNoTempo(E, Date.now()); pintarCard(); } }, 1000);
+
+/* ---------- cards automáticos: este overlay decide sozinho o que mostrar (regras em cards.js → criarAuto) ---------- */
+const motor = K ? K.criarAuto() : null, fotosA = {}, unsubF = {}, coresC = {};
+let Tc = null, jogosT = [], jogosOk = false, tcChave = "", unsubTc = null, autoItem = null, autoCard = null, fotosRev = 0;
+const PAD = { a: ["#ec6a2c", "#1d1d1f"], b: ["#2a6fdb", "#0d1b3a"] };
+function torneioCards() { // torneio de onde vêm equipes, capitães, cores e números do torneio
+  const t = E && E.simBq ? (E.simBq.tor || null) : E && E.torneioId ? { col: E.col, id: E.torneioId } : null;
+  const k = t && t.col && t.id ? t.col + "/" + t.id : "";
+  if (k === tcChave) return; tcChave = k; if (unsubTc) unsubTc(); unsubTc = null; Tc = null; jogosT = []; jogosOk = false;
+  if (!k) return;
+  unsubTc = onSnapshot(doc(db, t.col, t.id), d => { Tc = d.exists() ? d.data() : null; pintar(); });
+  getDocs(collection(db, t.col, t.id, "jogos")).then(qs => { if (tcChave === k) { jogosT = qs.docs.map(x => ({ id: x.id, ...x.data() })); jogosOk = true; pintar(); } }, e => { console.error(e); jogosOk = true; });
+}
+const eqDoLado = l => { if (!Tc || !J) return null; const eid = J.simAtl ? E.simBq && E.simBq.eids && E.simBq.eids[l] : J[l]; return (Tc.equipes || []).find(e => e.id === eid) || null; };
+function coresLado(l) {
+  const sc = E && E.simBq && E.simBq.cores && E.simBq.cores[l]; if (sc && sc[0]) return [sc[0], sc[1] || sc[0]];
+  const eq = eqDoLado(l); if (eq && eq.cor1) return [eq.cor1, eq.cor2 || eq.cor1];
+  const esc = (eq && eq.escudo) || (l === "a" ? E.escudoA : E.escudoB);
+  if (esc) { if (coresC[esc] === undefined) { coresC[esc] = null; K.coresDaImagem(esc).then(c => { coresC[esc] = c; fotosRev++; }, () => {}); } if (coresC[esc]) return coresC[esc]; }
+  return PAD[l];
+}
+function infoAtl(pid) {
+  if (!J) return null;
+  if (J.simAtl && J.simAtl[pid]) { const a = J.simAtl[pid], l = a.lado || "a", eq = eqDoLado(l); return { pid, lado: l, eid: eq ? eq.id : null, nome: a.nome, num: a.num, eq: l === "a" ? E.nomeA : E.nomeB, escudo: (l === "a" ? E.escudoA : E.escudoB) || null }; }
+  for (const l of ["a", "b"]) { const eq = eqDoLado(l), at = eq && (eq.atletas || []).find(x => x.id === pid); if (at) return { pid, lado: l, eid: eq.id, nome: at.nome, num: at.num ?? null, eq: eq.nome, escudo: eq.escudo || null }; }
+  return null;
+}
+function idsDoJogo() { if (!J) return []; if (J.simAtl) return Object.keys(J.simAtl); const o = []; ["a", "b"].forEach(l => { const eq = eqDoLado(l); (eq && eq.atletas || []).forEach(x => o.push(x.id)); }); return o; }
+function pedirFotoA(pid) { if (!pid || unsubF[pid]) return; unsubF[pid] = onSnapshot(doc(db, "ao_vivo", K.fotoDoc(pid)), s => { fotosA[pid] = s.exists() ? s.data() : null; fotosRev++; }, () => { fotosA[pid] = null; }); }
+// jogos do torneio para "No torneio"/média: os anteriores; o jogo da live só entra depois de encerrado
+function jogosComAtual() { if (!J) return jogosT; if (J.status !== "encerrado") return jogosT.filter(g => g.id !== J.id); const eA = eqDoLado("a"), eB = eqDoLado("b"), atual = { ...J, a: eA ? eA.id : J.a, b: eB ? eB.id : J.b, status: J.status === "encerrado" ? "encerrado" : "andamento" }; return [...jogosT.filter(g => g.id !== J.id), atual]; }
+function destaques() { // melhor média de pontos de cada equipe nos jogos anteriores do torneio
+  const o = {}; ["a", "b"].forEach(l => { const eq = eqDoLado(l); if (!eq) return; const ant = jogosT.filter(g => g.id !== (J && J.id));
+    const best = (eq.atletas || []).map(a => ({ id: a.id, t: K.statsTorneio(ant, a.id, eq.id) })).filter(x => x.t && x.t.pts > 0).sort((x, y) => y.t.med - x.t.med || y.t.pts - x.t.pts)[0]; if (best) o[l] = best.id; });
+  return o;
+}
+function capitaes() { if (J && J.capitaes) return J.capitaes; const o = {}; ["a", "b"].forEach(l => { const eq = eqDoLado(l); if (eq && eq.capitao) o[l] = eq.capitao; }); return o; }
+function chaveAuto() {
+  if (!E || !E.aoVivo || !J || E.manual || E.sim) return null;
+  if (tcChave && !(Tc && jogosOk)) return null; // espera equipes, capitães e jogos do torneio para começar (abertura com os destaques)
+  if (E.simBq) return "sim:" + E.simBq.seed;
+  return E.jogoId && J.id === E.jogoId ? (E.col || "") + "/" + E.torneioId + "/" + E.jogoId : null;
+}
+let fotosPedidas = "";
+function rodarAuto() {
+  const cfg = E && E.cardAuto;
+  if (!motor || !cfg || !cfg.on || (E.esporte || "biribol") === "biribol") { if (motor) motor.limpar(); autoItem = autoCard = null; return null; }
+  torneioCards();
+  const ch = chaveAuto();
+  if (ch && fotosPedidas !== ch) { fotosPedidas = ch; idsDoJogo().forEach(pedirFotoA); }
+  const it = motor.passo({ J, chave: ch, agora: Date.now(), cfg, lado: id => (infoAtl(id) || {}).lado, capitaes: capitaes(), destaques: ch ? destaques() : null, ids: idsDoJogo() });
+  if (!it) { autoItem = autoCard = null; return null; }
+  const rev = "auto" + it.id + ":" + fotosRev;
+  if (autoItem === it && autoCard && autoCard.rev === rev) return autoCard;
+  autoItem = it;
+  const jg = jogosComAtual();
+  const p = it.pids.map(pid => { const x = infoAtl(pid); if (!x) return null; pedirFotoA(pid); const f = fotosA[pid] || {}, c = coresLado(x.lado);
+    return { pid, lado: x.lado, nome: x.nome || "", num: x.num ?? null, pos: f.pos || "", eq: x.eq || "", escudo: x.escudo, c1: c[0], c2: c[1], foto: f.foto || null, z: f.z ?? 1, x: f.x ?? 0, y: f.y ?? 0,
+      sj: K.statsJogo(J, pid), tor: x.eid ? K.statsTorneio(jg, pid, x.eid) : null }; }).filter(Boolean);
+  if (!p.length || (it.modelo === "mu" && p.length < 2)) { autoCard = null; return null; }
+  autoCard = { on: true, modelo: it.modelo, estilo: cfg.estilo || "tv", transp: cfg.transp || 0, rot: it.rot, st: cfg.st && cfg.st.length ? cfg.st.slice(0, 3) : K.ST_PADRAO, dur: 0, ver: "auto" + it.id, rev, em: it.em, p };
+  return autoCard;
+}
+setInterval(() => { if (E && ((E.card && E.card.on) || (E.cardAuto && E.cardAuto.on))) { if (E.manual) J = av.jogoManual(E.manual); if (E.simBq) J = av.simBqNoTempo(E, Date.now()); pintarCard(); } }, 1000);
 const $ = id => document.getElementById(id);
 let E = null, J = null, T = null, chave = "", unsub = null, unsubT = null;
 // marca padrão de cada app (vale antes da primeira transmissão)

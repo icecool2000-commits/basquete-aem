@@ -124,7 +124,7 @@ export function simBqNoTempo(E, agora) {
   const qi = Math.min(L.quartos.length - 1, Math.floor(t / (SEG_Q / VEL + PAUSA))), dentro = t - qi * (SEG_Q / VEL + PAUSA);
   let ultimo = 0;
   L.out.forEach(o => { if (o.t > t) return; ultimo = Math.max(ultimo, o.t);
-    if (o.e.pts) { const [aid, v, l] = o.e.pts, p = periodos.find(x => x.n === o.q); p[l] += v; const st = stats[aid] || (stats[aid] = { p: 0, b: 0, as: 0 }); st.p += v; st["c" + v] = (st["c" + v] || 0) + 1; }
+    if (o.e.pts) { const [aid, v, l] = o.e.pts, p = periodos.find(x => x.n === o.q); p[l] += v; const st = stats[aid] || (stats[aid] = { p: 0, b: 0, as: 0 }); st.p += v; st["c" + v] = (st["c" + v] || 0) + 1; const pq = st.pq || (st.pq = {}); pq[o.q] = (pq[o.q] || 0) + v; }
     else ev.push(o.e); });
   const fim = t >= L.fimT - PAUSA, dur = /^P/.test(L.quartos[qi]) ? 300 : SEG_Q;
   const rest = fim ? 0 : Math.max(0, Math.round(dur - dentro * VEL)), p24 = Math.max(0, 24 - Math.round((t - ultimo) * VEL) % 25);
@@ -498,7 +498,8 @@ export function montarAoVivo(ctx) {
           escudoA: reais ? ea.escudo || null : null, escudoB: reais ? eb.escudo || null : null,
           nomeA: reais ? ea.nome : "Equipe Laranja", nomeB: reais ? eb.nome : "Equipe Azul", rotulo: "Simulação", esporte, marca: ctx.marca || null, manual: null, sim: null, simAuto: null,
           simBq: { inicio: Date.now(), seed: Math.floor(Math.random() * 1e9), parado: null, atl: reais ? { a: lista(ea), b: lista(eb) } : null,
-            cores: reais ? { a: [ea.cor1 || null, ea.cor2 || null], b: [eb.cor1 || null, eb.cor2 || null] } : null }, atualizado: Date.now() }, { merge: true });
+            cores: reais ? { a: [ea.cor1 || null, ea.cor2 || null], b: [eb.cor1 || null, eb.cor2 || null] } : null,
+            tor: reais && T && T.id ? { col, id: T.id } : null, eids: reais ? { a: ea.id, b: eb.id } : null }, atualizado: Date.now() }, { merge: true });
           rasc = null; painelSujo = true; toast("Simulação no ar: o jogo anda sozinho (1 quarto ≈ 1 minuto)."); }
         catch (e) { console.error(e); toast("Não deu para começar. Verifique se você está logado como editor."); }
       } }, "Simular partida"));
@@ -511,7 +512,7 @@ export function montarAoVivo(ctx) {
       h("div", { class: "t-linha" },
         !fim && h("button", { type: "button", class: parado ? "" : "ghost", onclick: () => salvarSimBq(parado ? { ...sb, inicio: Date.now() - sb.parado * 1000, parado: null } : { ...sb, parado: simBqSegundos(E, Date.now()) }) }, parado ? "▶ Continuar" : "⏸ Pausar"),
         h("button", { type: "button", class: "ghost", onclick: () => salvarSimBq({ ...sb, parado: null, inicio: Date.now() - Math.min(simBqSegundos(E, Date.now()) + 65, 9999) * 1000 }) }, "Pular quarto ⏭"),
-        h("button", { type: "button", class: "ghost", onclick: () => salvarSimBq({ inicio: Date.now(), seed: Math.floor(Math.random() * 1e9), parado: null }) }, "Recomeçar"),
+        h("button", { type: "button", class: "ghost", onclick: () => salvarSimBq({ ...sb, inicio: Date.now(), seed: Math.floor(Math.random() * 1e9), parado: null }) }, "Recomeçar"),
         h("button", { type: "button", class: "danger", onclick: async () => {
           const p = placarVivo(esporte, jogo);
           const item = { titulo: E.titulo || "Teste de transmissão", videoId: E.videoId || E.videoIdAuto || null, inicio: E.inicio || Date.now(), fim: Date.now(), simulacao: true,
@@ -806,6 +807,29 @@ export function montarAoVivo(ctx) {
     if (cdStatus) { const c = E && E.card, on = cardNoAr(); cdStatus.textContent = on ? "● No ar: " + ((K.MODELOS.find(m => m[0] === c.modelo) || [])[1] || "card") + " · " + (c.p || []).map(p => p.nome).join(" x ") + (c.dur ? " (sai sozinho)" : "") : "Nenhum card na tela agora"; cdStatus.classList.toggle("on", on); }
   }
   setInterval(() => { if (CARDS && cdStatus && cdStatus.isConnected && E && E.card && E.card.on && E.card.dur) desenharCards(); }, 1000);
+  // cards automáticos: só a configuração fica aqui; quem decide o que mostrar é o overlay (placar.html, K.criarAuto)
+  const autoCfg = () => ({ ...K.AUTO_PADRAO, ...((E && E.cardAuto) || {}) });
+  async function salvarAuto(campos, msg) {
+    const novo = { ...autoCfg(), ...campos }; E = E || {}; E.cardAuto = novo; painelSujo = true; atualizar();
+    try { await setDoc(refEstado, { cardAuto: novo, atualizado: Date.now() }, { merge: true }); if (msg) toast(msg); }
+    catch (e) { console.error(e); toast("Não deu para salvar. Verifique se você está logado como editor."); }
+  }
+  function blocoAuto() {
+    const a = autoCfg(), regra = (k, txt) => h("label", { class: "t-chk" }, h("input", { type: "checkbox", checked: !!a[k], disabled: !a.on, onchange: e => salvarAuto({ [k]: e.target.checked }) }), " " + txt);
+    return h("div", { class: "nc-auto" + (a.on ? " on" : "") },
+      h("label", { class: "t-chk nc-auto-on" }, h("input", { type: "checkbox", checked: !!a.on,
+        onchange: e => salvarAuto({ on: e.target.checked, estilo: cd.estilo || "tv", transp: cd.transp || 0, st: cd.st.slice(0, 3) }, e.target.checked ? "Cards automáticos ligados." : "Cards automáticos desligados.") }),
+        h("b", { text: " Cards automáticos durante o jogo" })),
+      h("div", { class: "nc-regras" },
+        regra("ini", "Começo do jogo: capitães frente a frente (20 s) e depois os destaques de cada equipe no torneio (12 s)"),
+        regra("pts", "A cada cesta: tarja inferior de quem marcou (8 s)"),
+        regra("q30", "Faltando 30 s de cada quarto: card lateral do destaque do quarto (12 s) e frente a frente dos destaques de cada equipe no quarto (12 s)"),
+        regra("fim", "Fim do jogo: card lateral do cestinha (12 s), frente a frente dos cestinhas de cada equipe (12 s) e dos capitães (12 s)")),
+      a.on && h("div", { class: "t-linha" },
+        h("button", { type: "button", class: "ghost", onclick: () => salvarAuto({ abre: Date.now() }, "Abertura na live: capitães e destaques.") }, "▶ Abertura agora (capitães + destaques)"),
+        h("button", { type: "button", class: "ghost", onclick: () => salvarAuto({ estilo: cd.estilo || "tv", transp: cd.transp || 0, st: cd.st.slice(0, 3) }, "Estilo, transparência e estatísticas dos automáticos atualizados.") }, "Usar estilo e estatísticas escolhidos acima")),
+      h("p", { class: "cap", text: "Funciona com o link dos cards (&so=card ou &card=1) aberto no PRISM/OBS: é ele que acompanha a súmula e a mesa e mostra cada card na hora certa, mesmo com o app fechado. O card que você mostrar à mão tem prioridade. Os 30 s do quarto usam o relógio da mesa (rodando). Destaques do torneio aparecem a partir do 2º jogo de cada equipe; sem capitão marcado (aba Equipes), o frente a frente dos capitães é pulado." }));
+  }
   function cartaoCards() {
     K.instalarEstilo();
     const jl = jogadoresCard(), noAr = E && E.card;
@@ -840,8 +864,9 @@ export function montarAoVivo(ctx) {
     const det = h("details", { class: "t-card t-form av-cards", open: cdAberto, ontoggle: e => { cdAberto = e.target.open; if (cdAberto) desenharCards(); } },
       h("summary", { text: "Cards de jogadores na live (estilo NBA)" }),
       cdStatus,
+      blocoAuto(),
       h("div", { class: "chips" }, K.MODELOS.map(([k, r]) => h("button", { type: "button", "aria-pressed": String(cd.modelo === k), onclick: () => { if (cd.modelo !== k && (K.ROTULOS[cd.modelo].includes(cd.rot) || !cd.rot)) cd.rot = K.ROTULOS[k][0]; cd.modelo = k; redesenhar(); } }, r))),
-      cd.modelo !== "lt" && h("div", { class: "t-lbl" }, "Estilo do card", h("div", { class: "chips" }, K.ESTILOS.map(([k, r]) => h("button", { type: "button", "aria-pressed": String((cd.estilo || "tv") === k), onclick: () => { cd.estilo = k; redesenhar(); } }, r)))),
+      cd.modelo !== "lt" && h("div", { class: "t-lbl" }, "Estilo do card", h("div", { class: "chips" }, K.ESTILOS.map(([k, r]) => h("button", { type: "button", "aria-pressed": String((cd.estilo || "tv") === k), onclick: () => { cd.estilo = k; redesenhar(); if (autoCfg().on) salvarAuto({ estilo: k }); } }, r)))),
       !jl.length && h("p", { class: "cap", text: MANUAL ? "Cadastre os jogadores no placar à mão (Jogadores e faltas) ou confirme nomes na lista do treino." : "Escolha um torneio com equipes e atletas (aba Equipes) ou comece a simulação." }),
       selJog("p1", mu ? "Jogador da esquerda" : "Jogador"),
       mu && selJog("p2", "Jogador da direita"),
@@ -853,7 +878,7 @@ export function montarAoVivo(ctx) {
             oninput: e => { cd.transp = +e.target.value; r.textContent = cd.transp + "%"; desenharCards();
  },
             // card no ar: ao soltar o controle, a transparência muda na live na hora (sem animar de novo)
-            onchange: () => { if (cardNoAr()) setDoc(refEstado, { card: { transp: cd.transp, rev: Date.now() } }, { merge: true }).then(() => toast("Transparência aplicada na live."), er => { console.error(er); toast("Não deu para aplicar na live."); }); } })); })(),
+            onchange: () => { if (autoCfg().on) salvarAuto({ transp: cd.transp }); if (cardNoAr()) setDoc(refEstado, { card: { transp: cd.transp, rev: Date.now() } }, { merge: true }).then(() => toast("Transparência aplicada na live."), er => { console.error(er); toast("Não deu para aplicar na live."); }); } })); })(),
         h("label", { class: "t-lbl" }, "Tempo na tela", h("select", { onchange: e => { cd.dur = +e.target.value; } }, [[0, "Até ocultar"], [8, "8 segundos"], [12, "12 segundos"], [20, "20 segundos"]].map(([v, r]) => h("option", { value: v, selected: cd.dur === v }, r))))),
       caixaPrev,
       pids.map(fotoCtl),

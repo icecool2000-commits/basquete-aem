@@ -166,6 +166,93 @@ export function atualizarValores(raiz, card, stats) {
     raiz.querySelectorAll("[data-v^=\"" + CSS.escape(p.pid) + "|\"]").forEach(e => { const k = e.dataset.v.split("|")[1]; if (s[k] != null && e.textContent !== String(s[k])) e.textContent = String(s[k]); }); });
 }
 
+/* ---------- cards automáticos (decididos no overlay, pelo que acontece na súmula/mesa) ----------
+   ao_vivo/{app}.cardAuto = { on, ini, pts, q30, fim (regras ligadas), estilo, transp, st, abre (toque em "Abertura agora") }.
+   1) começo do jogo: matchup dos capitães (20 s) e matchup dos destaques de cada equipe no torneio (12 s);
+   2) cada cesta: tarja inferior de quem marcou (8 s);
+   3) faltando 30 s de cada quarto: card lateral do destaque do quarto (12 s) e matchup dos destaques do quarto por equipe (12 s);
+   4) fim do jogo: card lateral do cestinha (12 s), matchup dos cestinhas de cada equipe (12 s) e dos capitães (12 s).
+   O card manual (Mostrar na live) tem prioridade: enquanto ele está na tela, os automáticos não aparecem. */
+export const AUTO_PADRAO = { on: false, ini: true, pts: true, q30: true, fim: true };
+export const AUTO_DUR = { cap: 20, dest: 12, pt: 8, q: 12, fim: 12 };
+const ROT_CESTA = { 1: "Lance livre convertido", 2: "Cesta de 2", 3: "Cesta de 3" };
+const nomeQ = q => !q ? "" : /^P/.test(q) ? "da prorrogação" + (q === "P1" ? "" : " " + q.slice(1)) : "do " + q.replace("Q", "º quarto");
+// o = { J, chave, agora, cfg, lado(pid) → "a"|"b", capitaes:{a,b}, destaques:{a,b}|null, num(pid) }  →  item na tela | null
+export function criarAuto() {
+  let chave = null, base = {}, fila = [], atual = null, pend = null, livre = 0, n = 0, fimVisto = false, ultQ = null, ultRest = null, qFeito = {}, local = {}, abreVisto;
+  const pontos = J => { const o = {}; Object.entries((J && J.stats) || {}).forEach(([id, s]) => { o[id] = (s && s.p) || 0; }); return o; };
+  const feito = k => { try { return localStorage.getItem("nc-auto:" + k) === "1"; } catch (e) { return false; } };
+  const marcar = k => { try { localStorage.setItem("nc-auto:" + k, "1"); } catch (e) {} };
+  const item = (modelo, pids, rot, dur, tipo) => ({ modelo, pids: pids.filter(Boolean), rot, dur, tipo });
+  const pq = (J, id, q) => { const s = J.stats && J.stats[id]; if (s && s.pq && s.pq[q] != null) return s.pq[q]; return (local[q] && local[q][id]) || 0; };
+  // melhor por pontos (desempate: cestas de 3, depois número menor)
+  const melhor = (J, ids, valor) => ids.map(id => ({ id, v: valor(id), c3: ((J.stats || {})[id] || {}).c3 || 0 }))
+    .sort((x, y) => y.v - x.v || y.c3 - x.c3)[0] || null;
+  const todos = (o, l) => { const s = new Set(Object.keys(o.J.stats || {})); Object.keys(o.J.simAtl || {}).forEach(x => s.add(x)); (o.ids || []).forEach(x => s.add(x)); return [...s].filter(id => !l || o.lado(id) === l); };
+  function abertura(o) {
+    fila = []; atual = null; pend = null;
+    const c = o.capitaes || {}, d = o.destaques || {};
+    if (c.a && c.b) fila.push(item("mu", [c.a, c.b], "Capitães", AUTO_DUR.cap, "ini"));
+    if (d.a && d.b) fila.push(item("mu", [d.a, d.b], "Destaques das equipes", AUTO_DUR.dest, "ini"));
+  }
+  function fimQuarto(o, q) {
+    if (atual && atual.tipo === "pt") atual = null; pend = null;
+    const J = o.J, ids = todos(o), comPts = ids.filter(id => pq(J, id, q) > 0);
+    const top = melhor(J, comPts, id => pq(J, id, q));
+    if (top) fila.push(item("lat", [top.id], "Destaque " + nomeQ(q), AUTO_DUR.q, "q"));
+    const por = l => { const x = melhor(J, todos(o, l).filter(id => pq(J, id, q) > 0), id => pq(J, id, q)) || melhor(J, todos(o, l), id => ((J.stats || {})[id] || {}).p || 0); return x && x.id; };
+    const a = por("a"), b = por("b"); if (a && b) fila.push(item("mu", [a, b], "Destaques " + nomeQ(q), AUTO_DUR.q, "q"));
+  }
+  function fimJogo(o) {
+    fila = []; atual = null; pend = null;
+    const J = o.J, p = id => ((J.stats || {})[id] || {}).p || 0, venc = J.venc === J.a ? "a" : J.venc === J.b ? "b" : null;
+    const ids = todos(o).filter(id => p(id) > 0), mvp = ids.map(id => ({ id, v: p(id), w: o.lado(id) === venc ? 1 : 0, c3: ((J.stats || {})[id] || {}).c3 || 0 }))
+      .sort((x, y) => y.v - x.v || y.w - x.w || y.c3 - x.c3)[0];
+    if (mvp) fila.push(item("lat", [mvp.id], "Melhor do jogo", AUTO_DUR.fim, "fim"));
+    const a = melhor(J, todos(o, "a"), p), b = melhor(J, todos(o, "b"), p);
+    if (a && b) fila.push(item("mu", [a.id, b.id], "Cestinhas do jogo", AUTO_DUR.fim, "fim"));
+    const c = o.capitaes || {}; if (c.a && c.b) fila.push(item("mu", [c.a, c.b], "Capitães", AUTO_DUR.fim, "fim"));
+  }
+  function passo(o) {
+    const cfg = o.cfg || {}, J = o.J, agora = o.agora || Date.now();
+    if (!cfg.on || !J || !o.chave) { chave = null; atual = null; fila = []; pend = null; return null; }
+    if (o.chave !== chave) { // jogo novo na live: começa a acompanhar daqui (não repete o que já passou)
+      chave = o.chave; base = pontos(J); fila = []; atual = null; pend = null; local = {}; qFeito = {}; ultQ = null; ultRest = null;
+      fimVisto = J.status === "encerrado"; abreVisto = cfg.abre || null;
+      const tot = Object.values(base).reduce((s, v) => s + v, 0);
+      if (cfg.ini && !fimVisto && tot === 0 && !feito(chave + ":ini")) { marcar(chave + ":ini"); abertura(o); }
+      else if (cfg.abre && agora - cfg.abre < 15000) abertura(o); // tocou em "Abertura agora" logo antes de o overlay abrir
+    }
+    if ((cfg.abre || null) !== abreVisto) { abreVisto = cfg.abre || null; if (cfg.abre && agora - cfg.abre < 120000) abertura(o); }
+    const est = J.mesa || null, q = est && est.q ? est.q : null;
+    // cestas: compara os pontos de cada atleta com a última leitura
+    const agoraPts = pontos(J); let quem = null, dq = 0;
+    Object.entries(agoraPts).forEach(([id, v]) => { const d = v - (base[id] || 0); if (d > 0) { if (q) { const L = local[q] || (local[q] = {}); L[id] = (L[id] || 0) + d; } if (d > dq) { dq = d; quem = id; } } });
+    base = agoraPts;
+    if (quem && cfg.pts && !fimVisto && J.status !== "encerrado") {
+      const it = item("lt", [quem], ROT_CESTA[dq] || "+" + dq + " pontos", AUTO_DUR.pt, "pt");
+      if (!fila.length && (!atual || atual.tipo === "pt")) { if (atual && agora - atual.em < 4000) pend = it; else { atual = { ...it, id: ++n, em: agora }; pend = null; } }
+    }
+    // faltando 30 s do quarto (só quando o relógio passa pelos 30 s com o app/overlay acompanhando)
+    const ra = est && est.rel ? (() => { const r = est.rel, dd = r.rod ? Math.floor((agora - r.em) / 1000) : 0; return Math.max(0, r.rest - dd); })() : null;
+    if (q && ra != null) {
+      if (q === ultQ && ultRest != null && ultRest > 30 && ra <= 30 && ra > 0 && !qFeito[q] && cfg.q30) { qFeito[q] = true; fimQuarto(o, q); }
+      ultQ = q; ultRest = ra;
+    }
+    // fim do jogo
+    if (J.status === "encerrado" && !fimVisto) { fimVisto = true; if (cfg.fim) fimJogo(o); }
+    else if (J.status !== "encerrado") fimVisto = false;
+    // avança a fila (0,7 s de folga entre um card e outro para a saída terminar)
+    if (atual && agora >= atual.em + atual.dur * 1000) { atual = null; livre = agora + 700; }
+    if (!atual && agora >= livre) {
+      if (fila.length) atual = { ...fila.shift(), id: ++n, em: agora };
+      else if (pend) { atual = { ...pend, id: ++n, em: agora }; pend = null; }
+    } else if (atual && atual.tipo === "pt" && pend && agora - atual.em >= 4000) { atual = { ...pend, id: ++n, em: agora }; pend = null; }
+    return atual;
+  }
+  return { passo, limpar: () => { chave = null; atual = null; fila = []; pend = null; } };
+}
+
 /* ---------- animações (estilo TV) ---------- */
 const EASE = "cubic-bezier(.2,.85,.25,1)";
 const anim = (e, kf, o) => e ? e.animate(kf, { fill: "both", easing: EASE, ...o }) : null;
