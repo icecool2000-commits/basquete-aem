@@ -42,6 +42,9 @@ body.baixo{justify-content:flex-end}
 /* quadra do basquete na live: piso e linhas transparentes (padrão 70%; &quadraop=0..100 = % de opacidade do piso), jogadores e faltas inteiros */
 #rz.bq-trans{filter:none;border-radius:0}
 #rz .bq-piso{opacity:var(--piso,.3)}
+/* &quadrapos=dir: quadra no canto superior direito (oposto ao placar); &quadrapos=dir-baixo: canto inferior direito */
+body.rz-dir #rz{position:fixed;top:16px;right:16px;max-width:calc(50vw - 24px)}
+body.rz-dir-baixo #rz{position:fixed;bottom:16px;right:16px;max-width:calc(50vw - 24px)}
 #rz.bq-trans .bq-txt{fill:#fff;paint-order:stroke;stroke:rgba(0,0,0,.65);stroke-width:3px}
 .rz-jog{transition:transform .9s cubic-bezier(.45,.05,.3,1),opacity .6s}
 .rz-anel{animation:rzpulsa 1.4s ease-in-out infinite}
@@ -89,6 +92,7 @@ if (q.get("compacto") === "1") document.body.classList.add("compacto");
 // rodízio: &rodizio=1 mostra a piscina junto do placar; &so=rodizio mostra só a piscina (para um widget separado)
 const SO_RZ = q.get("so") === "rodizio" || q.get("so") === "quadra", COM_RZ = SO_RZ || q.get("rodizio") === "1" || q.get("quadra") === "1";
 if (SO_RZ) document.body.classList.add("so-rz");
+if (!SO_RZ && (q.get("quadrapos") === "dir" || q.get("quadrapos") === "dir-baixo")) document.body.classList.add("rz-" + q.get("quadrapos"));
 if (q.get("largura")) document.documentElement.style.setProperty("--rzw", parseInt(q.get("largura"), 10) + "px");
 const db = getFirestore(initializeApp(firebaseConfig));
 let palcoCard = null, cardEl = null, cardVer = null, cardRev = null;
