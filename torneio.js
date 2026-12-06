@@ -1166,7 +1166,7 @@ export function montarTorneio(ctx) {
     const s = j.stats[aid] || (j.stats[aid] = { p: 0, b: 0, as: 0 });
     const d = modoCorrigir ? -v : v;
     if (s.p + d < 0) return;
-    if (BIR) { if (somaPlacar && !pontoEquipe(lado, d, true)) return; }
+    if (BIR) { const kS = "S" + Math.max(1, (j.sets || []).length); if (somaPlacar && !pontoEquipe(lado, d, true)) return; pontoQuarto(s, d, kS); }
     else { if (!pontoEquipe(lado, d, true)) return; contarCesta(s, d); pontoQuarto(s, d); }
     s.p += d;
     if (j.status === "agendado") j.status = "andamento";
@@ -1175,7 +1175,8 @@ export function montarTorneio(ctx) {
 
   // basquete: conta as cestas por valor (c3 = de 3, c2 = de 2, c1 = lance livre convertido)
   // basquete: pontos do atleta em cada período (pq = {"1Q": n, ...}), para o destaque do quarto nos cards da live
-  function pontoQuarto(s, d) { const j = sumulaLocal, k = (j.periodos && j.periodos.length) ? (periodoSel || ultimoPeriodo(j)) : null; if (!k) return; const pq = s.pq || (s.pq = {}); pq[k] = Math.max(0, (pq[k] || 0) + d); }
+  // biribol: pontos por set (pq = {"S1": n, ...}), para o destaque do set nos cards da live
+  function pontoQuarto(s, d, kSet) { const j = sumulaLocal, k = kSet || ((j.periodos && j.periodos.length) ? (periodoSel || ultimoPeriodo(j)) : null); if (!k) return; const pq = s.pq || (s.pq = {}); pq[k] = Math.max(0, (pq[k] || 0) + d); }
   function contarCesta(s, d) { const k = "c" + Math.abs(d); if (Math.abs(d) >= 1 && Math.abs(d) <= 3) s[k] = Math.max(0, (s[k] || 0) + Math.sign(d)); }
   // ponto de atleta com valor explícito (mesa do basquete: cesta + 1, lance livre, desfazer)
   function pontoAtleta(aid, d) {

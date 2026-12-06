@@ -7,14 +7,25 @@
 // jogador = { pid, lado, nome, num, pos, eq, escudo, c1, c2, foto, z, x, y, sj:{stats no momento}, tor:{j, pts, med} }
 // Foto e enquadramento de cada atleta: ao_vivo/foto_{pid} = { foto (WebP com transparência), z, x, y, pos, nome, em }.
 import * as BQ from "./basquete.js";
+import * as C from "./torneio-core.js";
 
 // estilo do card lateral e do matchup: "tv" = card de transmissão (cantos arredondados) | "fig" = figurinha (moldura prata chanfrada)
 export const ESTILOS = [["tv", "TV (clássico)"], ["fig", "Figurinha"]];
 export const MODELOS = [["lt", "Tarja inferior"], ["lat", "Card lateral (destaque)"], ["mu", "Matchup (frente a frente)"]];
-export const STATS = [["PTS", "Pontos"], ["3PT", "Cestas de 3"], ["2PT", "Cestas de 2"], ["LL", "Lances livres"], ["AST", "Assistências"], ["TOC", "Tocos"], ["FAL", "Faltas"]];
-export const ST_PADRAO = ["PTS", "3PT", "AST"];
-export const POSICOES = ["Armador", "Ala-armador", "Ala", "Ala-pivô", "Pivô"];
-export const ROTULOS = { lt: ["Em quadra", "Cestinha do jogo", "Titular", "Entrou agora"], lat: ["Destaque do jogo", "MVP", "Cestinha", "Jogador da partida"], mu: ["Frente a frente", "Duelo", "Cestinhas"] };
+// listas por esporte: definirEsporte("biribol" | "basquete") troca o que o painel e o overlay oferecem
+const LISTAS = {
+  basquete: { STATS: [["PTS", "Pontos"], ["3PT", "Cestas de 3"], ["2PT", "Cestas de 2"], ["LL", "Lances livres"], ["AST", "Assistências"], ["TOC", "Tocos"], ["FAL", "Faltas"]],
+    ST_PADRAO: ["PTS", "3PT", "AST"], POSICOES: ["Armador", "Ala-armador", "Ala", "Ala-pivô", "Pivô"],
+    ROTULOS: { lt: ["Em quadra", "Cestinha do jogo", "Titular", "Entrou agora"], lat: ["Destaque do jogo", "MVP", "Cestinha", "Jogador da partida"], mu: ["Frente a frente", "Duelo", "Cestinhas"] } },
+  biribol: { STATS: [["PTS", "Pontos"], ["BLQ", "Bloqueios"], ["AST", "Assistências"], ["CAR", "Cartões"]],
+    ST_PADRAO: ["PTS", "BLQ", "AST"], POSICOES: ["Atacante", "Levantador", "Defensor", "Sacador"],
+    ROTULOS: { lt: ["Na piscina", "Maior pontuador", "Titular", "Entrou agora"], lat: ["Destaque do jogo", "MVP", "Maior pontuador", "Jogador da partida"], mu: ["Frente a frente", "Duelo", "Maiores pontuadores"] } } };
+export let ESPORTE = "basquete";
+export let STATS = LISTAS.basquete.STATS, ST_PADRAO = LISTAS.basquete.ST_PADRAO, POSICOES = LISTAS.basquete.POSICOES, ROTULOS = LISTAS.basquete.ROTULOS;
+export function definirEsporte(esp) {
+  const k = esp === "biribol" ? "biribol" : "basquete"; if (k === ESPORTE) return; ESPORTE = k;
+  ({ STATS, ST_PADRAO, POSICOES, ROTULOS } = LISTAS[k]);
+}
 export const fotoDoc = pid => "foto_" + String(pid).replace(/[^\w-]/g, "_").slice(0, 120);
 export const pidNome = nome => "n-" + String(nome || "").trim().toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60);
 
@@ -23,7 +34,8 @@ export function statsJogo(J, pid) {
   const s = (J && J.stats && J.stats[pid]) || {};
   let est = null; try { est = J && J.mesa ? BQ.estado(J) : J && J.mjog ? BQ.estadoManual(J.mjog) : null; } catch (e) {}
   const ll = est && est.ll && est.ll[pid], f = est && est.faltas && est.faltas[pid];
-  return { PTS: s.p || 0, "3PT": s.c3 || 0, "2PT": s.c2 || 0, LL: ll ? ll.c + "/" + ll.t : s.c1 || 0, AST: s.as || 0, TOC: s.b || 0, FAL: f ? f.n || 0 : est ? 0 : "–" };
+  const car = ((J && J.sancoes) || []).filter(x => x && x.quem === pid && /amarelo|vermelho|desq/.test(x.tipo || "")).length;
+  return { PTS: s.p || 0, "3PT": s.c3 || 0, "2PT": s.c2 || 0, LL: ll ? ll.c + "/" + ll.t : s.c1 || 0, AST: s.as || 0, TOC: s.b || 0, BLQ: s.b || 0, CAR: car, FAL: f ? f.n || 0 : est ? 0 : "–" };
 }
 export const temStats = (J, pid) => !!(J && ((J.stats && J.stats[pid]) || (J.mesa && J.mesa.ev && J.mesa.ev.some(e => e && (e.quem === pid || e.aid === pid)))));
 // números do jogador no torneio (jogos que a equipe já jogou e pontos somados)
@@ -88,7 +100,7 @@ const partes = nome => {
   const p = base.split(/\s+/).filter(Boolean), ult = p.length ? p.pop() : "Atleta";
   return [[p.join(" "), ap ? "“" + ap + "”" : ""].filter(Boolean).join(" "), ult];
 };
-const ROT_ST = { PTS: "PTS", "3PT": "3PTS", "2PT": "2PTS", LL: "LL", AST: "AST", TOC: "TOCOS", FAL: "FALTAS" };
+const ROT_ST = { PTS: "PTS", "3PT": "3PTS", "2PT": "2PTS", LL: "LL", AST: "AST", TOC: "TOCOS", FAL: "FALTAS", BLQ: "BLOQ", CAR: "CARTÕES" };
 // foto com zoom e posição (z = escala, x/y = deslocamento em % do quadro); sem foto = silhueta com o número
 function foto(p, cls) {
   const box = el("div", "nc-fq " + (cls || "")), w = el("div", "nc-fw");
@@ -171,12 +183,13 @@ export function atualizarValores(raiz, card, stats) {
    1) começo do jogo: matchup dos capitães (20 s) e matchup dos destaques de cada equipe no torneio (12 s);
    2) cada cesta: tarja inferior de quem marcou (8 s);
    3) faltando 30 s de cada quarto: card lateral do destaque do quarto (12 s) e matchup dos destaques do quarto por equipe (12 s);
+      no biribol (sem relógio): quando cada set termina (menos o último, que vira o fim do jogo), com os destaques do set (pq = {"S1": n});
    4) fim do jogo: card lateral do cestinha (12 s), matchup dos cestinhas de cada equipe (12 s) e dos capitães (12 s).
    O card manual (Mostrar na live) tem prioridade: enquanto ele está na tela, os automáticos não aparecem. */
 export const AUTO_PADRAO = { on: false, ini: true, pts: true, q30: true, fim: true };
 export const AUTO_DUR = { cap: 20, dest: 12, pt: 8, q: 12, fim: 12 };
 const ROT_CESTA = { 1: "Lance livre convertido", 2: "Cesta de 2", 3: "Cesta de 3" };
-const nomeQ = q => !q ? "" : /^P/.test(q) ? "da prorrogação" + (q === "P1" ? "" : " " + q.slice(1)) : "do " + q.replace("Q", "º quarto");
+const nomeQ = q => !q ? "" : /^S\d/.test(q) ? "do " + q.slice(1) + "º set" : /^P/.test(q) ? "da prorrogação" + (q === "P1" ? "" : " " + q.slice(1)) : "do " + q.replace("Q", "º quarto");
 // o = { J, chave, agora, cfg, lado(pid) → "a"|"b", capitaes:{a,b}, destaques:{a,b}|null, num(pid) }  →  item na tela | null
 export function criarAuto() {
   let chave = null, base = {}, fila = [], atual = null, pend = null, livre = 0, n = 0, fimVisto = false, ultQ = null, ultRest = null, qFeito = {}, local = {}, abreVisto;
@@ -210,7 +223,7 @@ export function criarAuto() {
       .sort((x, y) => y.v - x.v || y.w - x.w || y.c3 - x.c3)[0];
     if (mvp) fila.push(item("lat", [mvp.id], "Melhor do jogo", AUTO_DUR.fim, "fim"));
     const a = melhor(J, todos(o, "a"), p), b = melhor(J, todos(o, "b"), p);
-    if (a && b) fila.push(item("mu", [a.id, b.id], "Cestinhas do jogo", AUTO_DUR.fim, "fim"));
+    if (a && b) fila.push(item("mu", [a.id, b.id], !J.periodos && Array.isArray(J.sets) ? "Maiores pontuadores" : "Cestinhas do jogo", AUTO_DUR.fim, "fim"));
     const c = o.capitaes || {}; if (c.a && c.b) fila.push(item("mu", [c.a, c.b], "Capitães", AUTO_DUR.fim, "fim"));
   }
   function passo(o) {
@@ -224,13 +237,15 @@ export function criarAuto() {
       else if (cfg.abre && agora - cfg.abre < 15000) abertura(o); // tocou em "Abertura agora" logo antes de o overlay abrir
     }
     if ((cfg.abre || null) !== abreVisto) { abreVisto = cfg.abre || null; if (cfg.abre && agora - cfg.abre < 120000) abertura(o); }
-    const est = J.mesa || null, q = est && est.q ? est.q : null;
+    const bir = !J.periodos && Array.isArray(J.sets);
+    // set em andamento no biribol (pontos por set = "S1", "S2"...); quarto da mesa no basquete
+    const est = J.mesa || null, q = bir ? "S" + Math.max(1, J.sets.length) : est && est.q ? est.q : null;
     // cestas: compara os pontos de cada atleta com a última leitura
     const agoraPts = pontos(J); let quem = null, dq = 0;
     Object.entries(agoraPts).forEach(([id, v]) => { const d = v - (base[id] || 0); if (d > 0) { if (q) { const L = local[q] || (local[q] = {}); L[id] = (L[id] || 0) + d; } if (d > dq) { dq = d; quem = id; } } });
     base = agoraPts;
     if (quem && cfg.pts && !fimVisto && J.status !== "encerrado") {
-      const it = item("lt", [quem], ROT_CESTA[dq] || "+" + dq + " pontos", AUTO_DUR.pt, "pt");
+      const it = item("lt", [quem], bir ? (dq > 1 ? "+" + dq + " pontos" : "Ponto!") : ROT_CESTA[dq] || "+" + dq + " pontos", AUTO_DUR.pt, "pt");
       if (!fila.length && (!atual || atual.tipo === "pt")) { if (atual && agora - atual.em < 4000) pend = it; else { atual = { ...it, id: ++n, em: agora }; pend = null; } }
     }
     // faltando 30 s do quarto (só quando o relógio passa pelos 30 s com o app/overlay acompanhando)
@@ -238,6 +253,12 @@ export function criarAuto() {
     if (q && ra != null) {
       if (q === ultQ && ultRest != null && ultRest > 30 && ra <= 30 && ra > 0 && !qFeito[q] && cfg.q30) { qFeito[q] = true; fimQuarto(o, q); }
       ultQ = q; ultRest = ra;
+    }
+    // biribol: fim de cada set (o set que fecha e não encerra o jogo)
+    if (bir) {
+      const fechados = J.sets.filter((x, i) => x && C.setFechado(x.a || 0, x.b || 0, i)).length;
+      if (ultQ != null && fechados > ultQ && J.status !== "encerrado" && cfg.q30) { const sq = "S" + fechados; if (!qFeito[sq]) { qFeito[sq] = true; fimQuarto(o, sq); } }
+      ultQ = fechados;
     }
     // fim do jogo
     if (J.status === "encerrado" && !fimVisto) { fimVisto = true; if (cfg.fim) fimJogo(o); }
