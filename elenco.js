@@ -190,5 +190,5 @@ export function criarElenco(o) {
     return await new Promise(ok => c.toBlob(ok, "image/png"));
   }
 
-  return { canon, avatar, lista, seletor, gerenciar, autoCadastrar, imagemLista, carregou: () => carregou, chave };
+  return { canon, avatar, mini: n => miniDeNome(n) || null, lista, seletor, gerenciar, autoCadastrar, imagemLista, carregou: () => carregou, chave };
 }

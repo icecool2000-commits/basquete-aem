@@ -1230,7 +1230,7 @@ function montarVivoTreino(){
   if (vivoTreino) return;
   vivoTreino = montarAoVivo({ db, fs:{ collection, doc, onSnapshot, setDoc, updateDoc, deleteDoc }, toast, esporte:"basquete", col:"aem_torneios",
     app:"aem-treino", canal:{}, canalDe:"aem", instagram:"aem_mococa",
-    placarManual:true, rotuloManual:"Rachão", presentes:()=>lista(atual).map(p=>p.nome), rotulosManual:["Rachão","Amistoso","Treino"], podeEditar:()=>isAdmin||isEditor, torneio:()=>null, jogos:()=>[],
+    placarManual:true, rotuloManual:"Rachão", presentes:()=>{ const d = String(atual||"").startsWith("am:") || !lista(hoje()).length ? atual : hoje(); return lista(d).filter(p=>!p.faltou).map(p=>p.nome); }, avatar:n=>EL.avatar(n), mini:n=>EL.mini(n), rotulosManual:["Rachão","Amistoso","Treino"], podeEditar:()=>isAdmin||isEditor, torneio:()=>null, jogos:()=>[],
     // amistosos cadastrados na aba Treino viram atalho (Basquete AEM x adversário)
     sugestoes:()=>Object.values(amistosos).filter(a=>(a.tipo||"amistoso")==="amistoso" && a.data>=hoje()).sort((x,y)=>(x.data+x.hora).localeCompare(y.data+y.hora)).concat(Object.values(amistosos).filter(a=>(a.tipo||"amistoso")==="amistoso" && a.data<hoje()).sort((x,y)=>(y.data+y.hora).localeCompare(x.data+x.hora))).slice(0,4)
       .map(a=>({ nomeA:"Basquete AEM", nomeB:a.adv||"Adversário", titulo:"Amistoso · Basquete AEM x "+(a.adv||""), quando:curto(a.data)+" "+a.hora })),
