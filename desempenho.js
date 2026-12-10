@@ -4,6 +4,7 @@
 // O atleta é o mesmo nos dois lados pelo NOME (com os apelidos do elenco: ctx.canon).
 import * as C from "./torneio-core.js";
 import * as BQ from "./basquete.js";
+import { criarPeriodo } from "./periodos.js";
 
 const semAc = t => String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "");
 const chave = t => semAc(t).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
@@ -85,7 +86,8 @@ export function montarDesempenho(ctx) {
 
   let treinos = [], torneios = {}, jogosT = {}, ligado = false, sujo = true;
   const ouvJogos = {};
-  let periodo = "tudo", atlSel = null, verTodos = false;
+  let atlSel = null, verTodos = false, ctxCmp = "tudo";
+  const PER = criarPeriodo({ chave: "dz-" + ctx.appTreino, aoMudar: () => desenhar() });
 
   function ligar() {
     if (ligado) return; ligado = true;
@@ -148,7 +150,7 @@ export function montarDesempenho(ctx) {
     cache = { porK, nomes, chavesTreino }; sujo = false;
     return cache;
   }
-  const noPeriodo = rs => { if (periodo === "tudo") return rs; const lim = Date.now() - { "30": 30, "90": 90, "365": 365 }[periodo] * DIA; return rs.filter(r => r.ts >= lim); };
+  const noPeriodo = rs => { const f = PER.A(); return rs.filter(r => r.ts >= f.ini && r.ts <= f.fim); };
 
   /* ---------- métricas ---------- */
   // por jogo: pontos, bloqueios/tocos, assistências; % de vitórias; participação nos pontos do time; basquete: cestas e faltas
@@ -304,8 +306,7 @@ export function montarDesempenho(ctx) {
     const { lin, timeT, timeJ } = dadosTime();
     root.textContent = "";
     root.append(h("div", { class: "dz-topo" },
-      h("div", { class: "dz-chips", role: "group", "aria-label": "Período" }, [["tudo", "Tudo"], ["365", "12 meses"], ["90", "90 dias"], ["30", "30 dias"]].map(([v, t]) =>
-        h("button", { type: "button", class: "ghost", "aria-pressed": String(periodo === v), onclick: () => { periodo = v; desenhar(); } }, t))),
+      PER.el(),
       h("div", { class: "dz-chips" },
         h("button", { type: "button", class: "ghost", onclick: () => relatorio("pdf") }, "📄 PDF"),
         h("button", { type: "button", class: "ghost", onclick: () => relatorio("xlsx") }, "📊 Excel"))));
@@ -331,6 +332,7 @@ export function montarDesempenho(ctx) {
         quadro("Atletas", String(lin.length)), quadro("Jogos de treino", String(nT), "com estatística por atleta"), quadro("Jogos oficiais", String(nJ), "torneios e amistosos"),
         quadro("Pts/jogo · treino", fmt1(timeT.ppj), "média por atleta"), quadro("Pts/jogo · jogos", fmt1(timeJ.ppj), "média por atleta"),
         quadro(BIR ? "Bloqueios/jogo" : "Tocos/jogo", fmt1(timeT.bpj) + " · " + fmt1(timeJ.bpj), "treino · jogos"), quadro("Assist./jogo", fmt1(timeT.aspj) + " · " + fmt1(timeJ.aspj), "treino · jogos"))));
+    const cmpG = cardComparacao(null); if (cmpG) root.append(cmpG);
     const top = lin.filter(l => l.aT.n || l.aJ.n).slice(0, 16);
     root.append(card(h("h3", { text: "Pontos por jogo de cada atleta" }), h("p", { class: "cap", text: "Azul = treinos, laranja = jogos oficiais. Toque no nome na tabela abaixo para ver o detalhe do atleta." }), graficoTime(top)));
     // quem evoluiu / caiu
@@ -371,6 +373,7 @@ export function montarDesempenho(ctx) {
       vs.append(h("span", { text: m.rot }), h("span", { class: "dz-n", text: m.f(vT) }), h("span", { class: "dz-n", text: m.f(vJ) }), chipD(dd, pp != null ? (pp > 0 ? "+" : "") + pp + " p.p." : null)); });
     root.append(card(h("h3", { text: "Treino x jogo oficial" }), h("p", { class: "cap", text: "Δ = diferença do jogo em relação ao treino (verde = melhor no jogo, vermelho = pior)." }), vs,
       h("div", { style: "margin-top:12px" }, graficoComparacao(aT, aJ))));
+    const cmpA = cardComparacao(l.k); if (cmpA) root.append(cmpA);
     root.append(card(h("h3", { text: "Evolução dos pontos" }), h("p", { class: "cap", text: "Cada bolinha é um jogo; a linha é a média dos últimos 3." }), graficoLinha([...rsT, ...rsJ].sort((a, b) => a.ts - b.ts), "p", "Pontos")));
     const extra = BIR ? [["b", "Bloqueios"], ["as", "Assistências"]] : [["c3", "Cestas de 3"], ["as", "Assistências"], ["f", "Faltas"]];
     extra.forEach(([k, rot]) => { const rs = [...rsT, ...rsJ].sort((a, b) => a.ts - b.ts); if (rs.some(r => r[k])) root.append(card(h("h3", { text: "Evolução: " + rot.toLowerCase() }), graficoLinha(rs, k, rot))); });
@@ -389,12 +392,60 @@ export function montarDesempenho(ctx) {
         ...(BIR ? [] : [h("td", { text: r.c3 }), h("td", { text: r.c2 }), h("td", { text: r.c1 }), h("td", { text: r.fonte === "treino" || r.temMesa ? r.f : "–" })]))))))));
   }
 
+  /* ---------- comparação entre dois períodos ---------- */
+  function dadosComparacao(k) {
+    const fA = PER.A(), fB = PER.B(); if (!fB) return null;
+    const { porK, nomes, chavesTreino } = registros();
+    const filt = (rs, f) => rs.filter(r => r.ts >= f.ini && r.ts <= f.fim && (ctxCmp === "tudo" || r.ctx === ctxCmp));
+    if (k) return { fA, fB, a: agg(filt(porK[k] || [], fA)), b: agg(filt(porK[k] || [], fB)) };
+    const lin = Object.keys(porK).filter(x => verTodos || chavesTreino.has(x)).map(x => ({ k: x, nome: nomes[x], a: agg(filt(porK[x], fA)), b: agg(filt(porK[x], fB)) })).filter(x => x.a.n || x.b.n)
+      .sort((x, y) => (y.a.n ? y.a.ppj : -1) - (x.a.n ? x.a.ppj : -1));
+    const todos = f => { const rs = Object.keys(porK).filter(x => verTodos || chavesTreino.has(x)).flatMap(x => filt(porK[x], f)), g = agg(rs); g.nJ = new Set(rs.map(r => r.id)).size; return g; };
+    return { fA, fB, lin, ga: todos(fA), gb: todos(fB) };
+  }
+  const ROT_CMP = { tudo: "treinos e jogos", treino: "só treinos", jogo: "só jogos oficiais" };
+  function cardComparacao(k) {
+    const D = dadosComparacao(k); if (!D) return null;
+    const chips = h("div", { class: "dz-chips", style: "margin:6px 0" }, Object.entries({ tudo: "Tudo", treino: "Treinos", jogo: "Jogos oficiais" }).map(([v, t]) =>
+      h("button", { type: "button", class: "ghost", "aria-pressed": String(ctxCmp === v), onclick: () => { ctxCmp = v; desenhar(); } }, t)));
+    const cab = h("p", { class: "cap", text: "Antes = " + D.fB.rot + " · Agora = " + D.fA.rot + " (" + ROT_CMP[ctxCmp] + "). Verde = melhorou, vermelho = piorou." });
+    if (k) {
+      const vs = h("div", { class: "dz-vs" }, h("span", { class: "dz-h" }, "Métrica"), h("span", { class: "dz-h dz-n" }, "Antes"), h("span", { class: "dz-h dz-n" }, "Agora"), h("span", { class: "dz-h" }, "Δ"));
+      vs.append(h("span", { text: "Jogos" }), h("span", { class: "dz-n", text: String(D.b.n) }), h("span", { class: "dz-n", text: String(D.a.n) }), h("span"));
+      METR.forEach(m => { const vb = D.b.n ? D.b[m.k] : null, va = D.a.n ? D.a[m.k] : null; if (vb == null && va == null) return;
+        const pp = m.f === fmtP && vb != null && va != null ? Math.round((va - vb) * 100) : null;
+        vs.append(h("span", { text: m.rot }), h("span", { class: "dz-n", text: m.f(vb) }), h("span", { class: "dz-n", text: m.f(va) }), chipD(delta(vb, va, m.inv), pp != null ? (pp > 0 ? "+" : "") + pp + " p.p." : null)); });
+      return card(h("h3", { text: "⇄ Comparação de períodos" }), chips, cab, vs);
+    }
+    const BL = BIR ? "Blq/j" : "Toco/j";
+    const tb = h("table", null, h("thead", null, h("tr", null, ["Atleta", "Jogos antes", "Jogos agora", "Pts/j antes", "Pts/j agora", "Δ pts", BL + " Δ", "Ast/j Δ", "Vit. antes", "Vit. agora"].map(c => h("th", { text: c })))),
+      h("tbody", null, [{ nome: "Grupo (média)", a: D.ga, b: D.gb, g: true }, ...D.lin].map(x => h("tr", { class: x.g ? null : "cl", style: x.g ? "font-weight:700" : null, onclick: x.g ? null : () => { atlSel = x.k; desenhar(); } },
+        h("td", null, x.g ? x.nome : h("span", { class: "dz-nome" }, av(x.nome), x.nome)), h("td", { text: (x.g ? x.b.nJ : x.b.n) || "–" }), h("td", { text: (x.g ? x.a.nJ : x.a.n) || "–" }),
+        h("td", { text: x.b.n ? fmt1(x.b.ppj) : "–" }), h("td", { text: x.a.n ? fmt1(x.a.ppj) : "–" }),
+        h("td", null, x.a.n && x.b.n ? chipD(delta(x.b.ppj, x.a.ppj)) : "–"), h("td", null, x.a.n && x.b.n ? chipD(delta(x.b.bpj, x.a.bpj)) : "–"), h("td", null, x.a.n && x.b.n ? chipD(delta(x.b.aspj, x.a.aspj)) : "–"),
+        h("td", { text: fmtP(x.b.pctV) }), h("td", { text: fmtP(x.a.pctV) })))));
+    const ev = D.lin.filter(x => x.a.n >= 2 && x.b.n >= 2).map(x => ({ x, d: delta(x.b.ppj, x.a.ppj) })).filter(y => y.d).sort((p, q) => q.d.d - p.d.d);
+    const ib = (tit, cor, itens, vazio) => h("div", { class: "dz-ib", style: "--c:" + cor }, h("h4", { text: tit }), itens.length ? h("ul", null, itens.map(t => h("li", null, t))) : h("p", { class: "cap", text: vazio }));
+    return cardL(h("h3", { text: "⇄ Comparação de períodos" }), chips, cab,
+      h("div", { class: "dz-ins" }, ib("▲ Mais evoluíram", "var(--ok,#2a9d55)", ev.filter(y => y.d.d > 0.05).slice(0, 5).map(y => y.x.nome + ": " + fmt1(y.x.b.ppj) + " → " + fmt1(y.x.a.ppj) + " pts/jogo"), "Precisa de 2+ jogos em cada período."),
+        ib("▼ Caíram", "var(--danger,#d64545)", ev.filter(y => y.d.d < -0.05).reverse().slice(0, 5).map(y => y.x.nome + ": " + fmt1(y.x.b.ppj) + " → " + fmt1(y.x.a.ppj) + " pts/jogo"), "Ninguém caiu entre os períodos.")),
+      h("div", { class: "dz-tab" }, tb));
+  }
+  function blocoComparacao(k) {
+    const D = dadosComparacao(k); if (!D) return [];
+    const tit = "Comparação de períodos (" + ROT_CMP[ctxCmp] + "): antes = " + D.fB.rot + " · agora = " + D.fA.rot;
+    const pc = (b, a, inv) => { const d = delta(b, a, inv); return d ? (d.d > 0 ? "+" : "") + Math.round(d.d * 100) + "%" : "–"; };
+    if (k) return [{ t: "tabela", titulo: tit, cab: ["Métrica", "Antes", "Agora", "Variação"], esq: [0], linhas: [["Jogos", D.b.n, D.a.n, ""], ...METR.filter(m => D.a[m.k] != null || D.b[m.k] != null).map(m => [m.rot, D.b.n ? m.f(D.b[m.k]) : "–", D.a.n ? m.f(D.a[m.k]) : "–", D.a.n && D.b.n ? pc(D.b[m.k], D.a[m.k], m.inv) : "–"])] }];
+    return [{ t: "tabela", titulo: tit, cab: ["Atleta", "Jogos antes", "Jogos agora", "Pts/j antes", "Pts/j agora", "Variação"], esq: [0],
+      linhas: [{ nome: "Grupo (média)", a: D.ga, b: D.gb, g: 1 }, ...D.lin].map(x => [x.nome, x.g ? x.b.nJ : x.b.n, x.g ? x.a.nJ : x.a.n, x.b.n ? fmt1(x.b.ppj) : "–", x.a.n ? fmt1(x.a.ppj) : "–", x.a.n && x.b.n ? pc(x.b.ppj, x.a.ppj) : "–"]) }];
+  }
+
   /* ---------- relatórios (PDF / Excel) ---------- */
   async function relatorio(tipo) {
     try {
       const X = ctx.exportar ? await ctx.exportar() : await import("./exportar.js");
       const { lin, timeT, timeJ } = dadosTime(), sel = lin.find(l => l.k === atlSel);
-      const per = { tudo: "todo o período", "365": "últimos 12 meses", "90": "últimos 90 dias", "30": "últimos 30 dias" }[periodo];
+      const per = PER.A().rot;
       let spec;
       if (sel) {
         const { aT, aJ, rsT, rsJ } = sel, an = analise(sel.k, rsT, rsJ, aT, aJ, timeT, timeJ), rs = [...rsT, ...rsJ].sort((a, b) => a.ts - b.ts);
@@ -427,6 +478,7 @@ export function montarDesempenho(ctx) {
               ...an.fortes.map(t => ["Ponto forte", t]), ...an.atencao.map(t => ["Atenção", t]), ...an.treinar.map(t => ["Treinar mais", t]), ...an.evol.map(e => [e.up ? "Melhorou" : "Piorou", e.t])] }; }),
         ] };
       }
+      spec.blocos.splice(1, 0, ...blocoComparacao(sel ? sel.k : null));
       if (tipo === "pdf") await X.estatPDF(spec, ctx.marca); else await X.estatXLSX(spec, ctx.marca);
     } catch (e) { console.error(e); ctx.toast && ctx.toast("Não deu para gerar o relatório."); }
   }

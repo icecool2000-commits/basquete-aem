@@ -621,12 +621,13 @@ ol.list .el-av{width:40px;height:40px;font-size:13px;margin-right:10px}
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, onAuthStateChanged, signInAnonymously, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { initializeFirestore, persistentLocalCache, collection, collectionGroup, doc, onSnapshot, setDoc, updateDoc, deleteDoc, writeBatch, serverTimestamp, Timestamp, query, where } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { initializeFirestore, persistentLocalCache, collection, collectionGroup, doc, onSnapshot, setDoc, updateDoc, deleteDoc, writeBatch, serverTimestamp, Timestamp, query, where } from "./contingencia.js";
 import { firebaseConfig, ADMIN_EMAILS } from "./config.js";
 import { montarTorneio } from "./torneio.js";
 import { montarAoVivo } from "./aovivo.js";
 import { montarDesempenho } from "./desempenho.js";
 import { criarElenco } from "./elenco.js";
+import { montarSeguranca } from "./seguranca.js";
 import { DOMINIO, entrarEditor, trocarSenha, criarEditor, ouvirEditores, ouvirSouEditor, removerEditor, usuarioDe, mudarPapel, nomePapel } from "./acesso.js";
 
 const app = initializeApp(firebaseConfig);
@@ -668,6 +669,14 @@ let meuNome = store.get("aem-nome") || "";
 { const q = new URLSearchParams(location.search).get("amistoso"); if (q && /^am-[a-z0-9]+$/.test(q)) atual = "am:"+q; } // link da lista do amistoso
 
 function toast(msg){ const t=$("toast"); t.textContent=msg; t.classList.add("on"); clearTimeout(toast.t); toast.t=setTimeout(()=>t.classList.remove("on"),3000); }
+// Backup, restauração, monitor e caixa de saída (seguranca.js + contingencia.js)
+const SEG = montarSeguranca({ db, app:"aem", nome:"Basquete AEM", cor:"#d7262c", toast:m=>toast(m), botaoEm: document.querySelector("footer"),
+  papel: () => isAdmin ? "org" : isGestor ? "gestor" : isEditor ? "editor" : null, autor: () => user && user.email || "",
+  colecoes: [ { col:"aem_treinos", rotulo:"Listas de treino", grupo:"aem_presencas", restaura:"org" },
+              { col:"aem_amistosos", rotulo:"Amistosos e listas extras", grupo:"aem_presencas", restaura:"org" },
+              { col:"aem_config", rotulo:"Configurações e elenco", restaura:"org" },
+              { col:"aem_torneios", rotulo:"Torneios", sub:["jogos"], restaura:"editor" } ],
+  aoVivo: ["aem"] });
 
 /* ---------- jogos amistosos: listas com data, hora, local e adversário escolhidos pelo organizador ---------- */
 const SEMANA = ["Domingo","Segunda","Terça","Quarta","Quinta","Sexta","Sábado"];
@@ -1292,6 +1301,7 @@ function atualizarAcesso(){
   if ($("ed-papel-l")) $("ed-papel-l").hidden = !isAdmin;
   if (!(isAdmin||isGestor)){ $("ed-painel").hidden = true; if (pararLista){ pararLista(); pararLista=null; } }
   if (torneio) torneio.atualizarPermissao();
+  if (SEG) SEG.atualizar();
 }
 $("btn-editor").onclick=()=>{ $("acesso").hidden=false; $("form-senha").hidden=true; $("form-editor").hidden=false; $("lg-usuario").focus(); };
 $("lg-cancelar").onclick=fecharAcesso; $("nv-cancelar").onclick=fecharAcesso;
