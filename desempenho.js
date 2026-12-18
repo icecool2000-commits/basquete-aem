@@ -116,7 +116,7 @@ export function montarDesempenho(ctx) {
       ["a", "b"].forEach(l => ((t.jog || {})[l] || []).forEach(p => {
         const st = (t.stats || {})[p.id] || {};
         const r = { ctx: amist ? "jogo" : "treino", origem: t.rotulo || "Rachão", dia: t.dia, ts: t.em || tsDia(t.dia), id: t.id, eq: l === "a" ? t.nomeA : t.nomeB, adv: l === "a" ? t.nomeB : t.nomeA,
-          venceu: t.venc ? t.venc === l : null, p: st.p || 0, b: st.b || 0, as: st.as || 0, c1: st.c1 || 0, c2: st.c2 || 0, c3: st.c3 || 0, f: p.f || 0, ptT: (t.pts || {})[l] || 0, ptA: (t.pts || {})[l === "a" ? "b" : "a"] || 0,
+          venceu: t.venc ? t.venc === l : null, p: st.p || 0, b: st.b || 0, as: st.as || 0, c1: st.c1 || 0, c2: st.c2 || 0, c3: st.c3 || 0, ro: st.ro || 0, rd: st.rd || 0, rb: st.rb || 0, f: p.f || 0, ptT: (t.pts || {})[l] || 0, ptA: (t.pts || {})[l === "a" ? "b" : "a"] || 0,
           nSets: (t.sets || []).filter(x => x.a || x.b).length || null, fonte: "treino" };
         add(p.nome, r); if (!amist) chavesTreino.add(chave(canon(p.nome)));
       }));
@@ -139,7 +139,7 @@ export function montarDesempenho(ctx) {
             const nome = cands.find(c => chavesTreino.has(chave(canon(c)))) || cands[1] || cands[0];
             add(nome, { ctx: "jogo", origem: T.nome || "Torneio", dia, ts: tsDia(dia) + (j.hora ? (Number(j.hora.slice(0, 2)) * 60 + Number(j.hora.slice(3, 5))) * 60000 : 0), id: T.id + "/" + j.id,
               eq: E.nome, adv: (eqs.find(e => e.id === j[l === "a" ? "b" : "a"]) || {}).nome || "", venceu: res.venc ? res.venc === j[l] : null,
-              p: st.p || 0, b: st.b || 0, as: st.as || 0, c1: st.c1 || 0, c2: st.c2 || 0, c3: st.c3 || 0, f: resumo && resumo.atl[a.id] ? resumo.atl[a.id].f || 0 : 0,
+              p: st.p || 0, b: st.b || 0, as: st.as || 0, c1: st.c1 || 0, c2: st.c2 || 0, c3: st.c3 || 0, ro: st.ro || 0, rd: st.rd || 0, rb: st.rb || 0, f: resumo && resumo.atl[a.id] ? resumo.atl[a.id].f || 0 : 0,
               llc: resumo && resumo.atl[a.id] ? resumo.atl[a.id].llc || 0 : 0, llt: resumo && resumo.atl[a.id] ? resumo.atl[a.id].llt || 0 : 0, temMesa: !!resumo,
               ptT: pt[l], ptA: pt[l === "a" ? "b" : "a"], nSets: BIR ? (j.sets || []).filter(x => x.a || x.b).length : null, fonte: "torneio" });
           });
@@ -168,6 +168,8 @@ export function montarDesempenho(ctx) {
     { k: "c1pj", rot: "Lances livres convertidos por jogo", c: "LL/j", f: fmt1, treinar: "lance livre (rotina e repetição sob cansaço)" },
     { k: "aspj", rot: "Assistências por jogo", c: "Ast/j", f: fmt1, treinar: "passe e leitura de jogo (pick and roll, extra pass)" },
     { k: "bpj", rot: "Tocos por jogo", c: "Toco/j", f: fmt1, treinar: "defesa de aro e tempo de salto" },
+    { k: "rebpj", rot: "Rebotes por jogo", c: "Reb/j", f: fmt1, treinar: "bloqueio de rebote (box out), leitura da bola e ataque ao rebote ofensivo" },
+    { k: "rbpj", rot: "Roubadas de bola por jogo", c: "Rou/j", f: fmt1, treinar: "defesa de linha de passe, mãos ativas e antecipação" },
     { k: "fpj", rot: "Faltas por jogo", c: "Falt/j", f: fmt1, inv: true, treinar: "defesa sem falta: posicionamento, pés e mãos para cima" },
     { k: "part", rot: "Participação nos pontos do time", c: "Part.", f: fmtP, treinar: "agressividade ofensiva (atacar a cesta, pedir a bola)" },
     { k: "pctV", rot: "Vitórias", c: "Vit.", f: fmtP, treinar: "situações de fim de jogo (posses decisivas)" },
@@ -180,6 +182,7 @@ export function montarDesempenho(ctx) {
     const comMesa = rs.filter(r => r.fonte === "treino" || r.temMesa);
     return { n, v, d: dec.length - v, pctV: dec.length ? v / dec.length : null, p: s("p"), b: s("b"), as: s("as"), c1: s("c1"), c2: s("c2"), c3: s("c3"), f: s("f"),
       ppj: s("p") / n, bpj: s("b") / n, aspj: s("as") / n, c1pj: s("c1") / n, c2pj: s("c2") / n, c3pj: s("c3") / n, fpj: comMesa.length ? comMesa.reduce((t, r) => t + (r.f || 0), 0) / comMesa.length : null,
+      ro: s("ro"), rd: s("rd"), rb: s("rb"), rebpj: s("ro") + s("rd") ? (s("ro") + s("rd")) / n : null, rbpj: s("rb") ? s("rb") / n : null, // só com rebotes/roubadas marcados
       pps: sets ? s("p") / sets : null, part: ptT ? s("p") / ptT : null, maxP: Math.max(...rs.map(r => r.p || 0)), ult: rs[n - 1].dia };
   }
   // tendência: inclinação da reta (mínimos quadrados) dos pontos por jogo, em % da média por jogo; e últimos 5 x anteriores
