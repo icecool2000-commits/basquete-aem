@@ -1649,6 +1649,7 @@ const ultimoPeriodo = j => { const ps = j.periodos || []; if (!ps.length) return
   function pararCron() { const j = sumulaLocal; if (!j || BIR || !j.mesa) return; if (BQ.relDe(j).rod) BQ.relPor(j, { rod: false }); }
   // atualiza os números do relógio em todas as telas da súmula (4x por segundo) e para sozinho no 00:00 e na violação de 24 s
   setInterval(() => {
+    if (sumulaLocal && !BIR) placarBarra(sumulaLocal);
     const j = sumulaLocal; if (!j || BIR || !j.mesa || !j.mesa.rel) return;
     const r = BQ.relDe(j), txt = BQ.fmtRel(r.rest);
     document.querySelectorAll(".t-cron-v").forEach(v => { if (v.textContent !== txt) v.textContent = txt; });
@@ -1661,12 +1662,36 @@ const ultimoPeriodo = j => { const ps = j.periodos || []; if (!ps.length) return
   }, 250);
   // barra do relógio: fica presa no topo da súmula (não precisa rolar para iniciar/parar)
   let relAjuste = false;
+  // placar atual dentro da barra presa no topo: atualiza a cada ponto (e com o que vem de outros aparelhos) e pisca quando muda
+  let plUlt = null;
+  function placarBarra(j) {
+    const els = document.querySelectorAll(".t-relpl"); if (!els.length) { plUlt = null; return; }
+    const r = C.resultadoBasquete(j), q = (j.mesa && j.mesa.q) || periodoSel || ultimoPeriodo(j), pq = (j.periodos || []).find(x => x.n === q);
+    const chave = j.id + ":" + r.pa + ":" + r.pb, mudouA = plUlt && plUlt.id === j.id && plUlt.pa !== r.pa, mudouB = plUlt && plUlt.id === j.id && plUlt.pb !== r.pb;
+    els.forEach(el => {
+      const a = el.querySelector(".t-relpl-a"), b = el.querySelector(".t-relpl-b"), p = el.querySelector(".t-relpl-q");
+      if (a && a.textContent !== String(r.pa)) a.textContent = String(r.pa);
+      if (b && b.textContent !== String(r.pb)) b.textContent = String(r.pb);
+      const tq = pq ? BQ.nomeQ(q) + ": " + (pq.a || 0) + " - " + (pq.b || 0) : "";
+      if (p && p.textContent !== tq) p.textContent = tq;
+      [[a, mudouA], [b, mudouB]].forEach(([e, m]) => { if (e && m) { e.classList.remove("pisca"); void e.offsetWidth; e.classList.add("pisca"); } });
+    });
+    if (!plUlt || plUlt.chave !== chave) plUlt = { id: j.id, pa: r.pa, pb: r.pb, chave };
+  }
   function barraRelogio(j, ed, fim) {
     const r = BQ.relDe(j), q = (j.mesa && j.mesa.q) || periodoSel || ultimoPeriodo(j), dur = BQ.duracaoQ(q);
     const acao = (fn, msg) => () => { garantirMesaJ(j); fn(); if (msg) toast(msg); salvarSumula(true); };
+    const res = C.resultadoBasquete(j), pq = (j.periodos || []).find(x => x.n === q);
+    const lado = (l, id, v) => h("div", { class: "t-relpl-t", style: "--c:" + BQ.CORES[l].c },
+      escudoDe(id) ? h("img", { class: "t-relpl-esc", src: escudoDe(id), alt: "" }) : null,
+      h("span", { class: "t-relpl-n", text: eqNome(id) }),
+      h("b", { class: "t-relpl-" + l, text: String(v) }));
     const w = h("div", { class: "t-relbar" + (r.rod ? " rod" : "") },
       h("div", { class: "t-relq" }, h("small", { text: BQ.nomeQ(q) }), h("b", { class: "t-cron-v", text: BQ.fmtRel(r.rest) })),
       h("div", { class: "t-rel24" }, h("small", { text: "Posse" }), h("b", { class: "bq-24-v" + (r.p <= 5 ? " alerta" : ""), text: String(r.p) })),
+      h("div", { class: "t-relpl", title: "Placar atual" },
+        h("div", { class: "t-relpl-l" }, lado("a", j.a, res.pa), h("span", { class: "t-relpl-x", text: "x" }), lado("b", j.b, res.pb)),
+        h("small", { class: "t-relpl-q", text: pq ? BQ.nomeQ(q) + ": " + (pq.a || 0) + " - " + (pq.b || 0) : "" })),
       ed && !fim && h("div", { class: "t-relb" },
         h("button", { type: "button", class: "t-relgo" + (r.rod ? " parar" : ""), onclick: acao(() => r.rod ? pararCron() : iniciarCron()) }, r.rod ? "⏸ Parar" : "▶ Iniciar"),
         h("button", { type: "button", class: "ghost t-mini", onclick: acao(() => cron.posse(24)) }, "24"),
