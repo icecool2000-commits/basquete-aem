@@ -587,9 +587,9 @@ const CSS_CARDS = `
 .qt-topo{position:absolute;left:0;right:0;top:46px;text-align:center;line-height:1}
 .qt-tit{display:inline-block;font-family:Anton,Impact,sans-serif;font-weight:400;text-transform:uppercase;letter-spacing:.02em;line-height:1;background:linear-gradient(180deg,#fff 0%,#f2f4f7 45%,#aeb5bf 55%,#fff 100%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 6px 10px rgba(0,0,0,.75))}
 .qt-sub{display:block;margin-top:10px;font:600 28px Oswald,sans-serif;letter-spacing:.3em;text-transform:uppercase;color:#e3e7ec;text-shadow:0 2px 8px rgba(0,0,0,.8)}
-.qt-faixa{position:absolute;left:36px;right:36px;height:350px;overflow:hidden;background:linear-gradient(180deg,var(--c1l) 0%,var(--c1) 40%,var(--c1d) 100%);border-top:4px solid rgba(222,190,110,calc(.95*var(--a)));border-bottom:4px solid rgba(222,190,110,calc(.95*var(--a)));box-shadow:0 18px 40px rgba(0,0,0,calc(.55*var(--a)))}
+.qt-faixa{position:absolute;left:36px;right:36px;height:350px;overflow:hidden;background:linear-gradient(180deg,var(--c1l) 0%,var(--c1) 40%,var(--c1d) 100%);border-top:5px solid var(--c2);border-bottom:5px solid var(--c2);box-shadow:0 18px 40px rgba(0,0,0,calc(.55*var(--a)))}
 .qt-a{top:282px}.qt-b{top:668px}
-.qt-trama{position:absolute;inset:0;opacity:calc(.9*var(--a));background-image:radial-gradient(circle,rgba(230,196,110,.95) 0 4px,rgba(0,0,0,.45) 5px,transparent 8px),linear-gradient(45deg,transparent 48.5%,rgba(0,0,0,.28) 49.5% 50.5%,transparent 51.5%),linear-gradient(-45deg,transparent 48.5%,rgba(0,0,0,.28) 49.5% 50.5%,transparent 51.5%),radial-gradient(ellipse at 50% 0,rgba(255,255,255,.16),transparent 70%);background-size:96px 96px;background-position:48px 48px,0 0,0 0,0 48px}
+.qt-trama{position:absolute;inset:0;opacity:calc(.9*var(--a));background-image:radial-gradient(circle,var(--c2l) 0 4px,rgba(0,0,0,.45) 5px,transparent 8px),linear-gradient(45deg,transparent 48.5%,rgba(0,0,0,.28) 49.5% 50.5%,transparent 51.5%),linear-gradient(-45deg,transparent 48.5%,rgba(0,0,0,.28) 49.5% 50.5%,transparent 51.5%),radial-gradient(ellipse at 50% 0,rgba(255,255,255,.16),transparent 70%);background-size:96px 96px;background-position:48px 48px,0 0,0 0,0 48px}
 .qt-escbox{position:absolute;top:22px;width:306px;height:306px;border-radius:50%;background:radial-gradient(circle at 50% 35%,#fff 0%,#f1f3f6 62%,#cfd4db 100%);box-shadow:0 0 0 8px var(--c2),0 0 0 12px rgba(255,255,255,.55),0 14px 30px rgba(0,0,0,.55);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;z-index:2}
 .qt-a .qt-escbox{left:34px}.qt-b .qt-escbox{right:34px}
 .qt-esc{width:72%;height:72%;object-fit:contain;filter:drop-shadow(0 6px 10px rgba(0,0,0,.3))}
@@ -600,7 +600,7 @@ const CSS_CARDS = `
 .qt-jog{position:relative;height:100%}
 .qt-foto{position:absolute;left:4%;right:4%;top:18px;bottom:96px}
 .qt-foto .nc-img{height:100%}
-.qt-placa{position:absolute;left:0;right:0;bottom:16px;height:84px;display:flex;align-items:center;gap:12px;padding:0 14px 0 12px;background:linear-gradient(180deg,var(--c1l),var(--c1) 70%);border-top:3px solid rgba(255,255,255,calc(.55*var(--a)));box-shadow:0 -6px 18px rgba(0,0,0,calc(.35*var(--a)))}
+.qt-placa{position:absolute;left:0;right:0;bottom:16px;height:84px;display:flex;align-items:center;gap:12px;padding:0 14px 0 12px;background:linear-gradient(180deg,var(--c1l),var(--c1) 70%);border-top:4px solid var(--c2);box-shadow:0 -6px 18px rgba(0,0,0,calc(.35*var(--a)))}
 .qt-num{flex:none;min-width:58px;height:58px;padding:0 6px;display:flex;align-items:center;justify-content:center;border-radius:4px;background:#fff;color:#14171c;font-family:Anton,Impact,sans-serif;font-weight:400;font-size:36px;box-shadow:0 3px 8px rgba(0,0,0,.35)}
 .qt-nn{display:flex;flex-direction:column;min-width:0;line-height:1;text-shadow:0 2px 6px rgba(0,0,0,.55)}
 .qt-pn{font:600 23px Oswald,sans-serif;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
