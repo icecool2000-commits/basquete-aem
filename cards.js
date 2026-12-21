@@ -249,8 +249,8 @@ function quinteto(raiz, card) {
   ["a", "b"].forEach(l => {
     const x = t[l] || {}, jog = (x.jog || []).filter(Boolean), f = el("div", "qt-faixa qt-" + l); f.style.cssText = varsCor(x, al);
     const esc = el("div", "qt-escbox");
-    if (x.escudo) { const i = el("img", "qt-esc"); i.alt = ""; i.src = x.escudo; esc.append(i); } else esc.append(el("b", "qt-ini", (x.nome || "?").trim().slice(0, 1).toUpperCase()));
-    esc.append(caber(el("span", "qt-eqnome", x.nome || ""), 26, 300));
+    if (x.escudo) { const i = el("img", "qt-esc"); i.alt = x.nome || ""; i.src = x.escudo; esc.append(i); esc.classList.add("com-esc"); } // só o escudo no círculo
+    else esc.append(el("b", "qt-ini", (x.nome || "?").trim().slice(0, 1).toUpperCase()), caber(el("span", "qt-eqnome", x.nome || ""), 26, 300)); // sem escudo: inicial + nome
     const lista = el("div", "qt-jogs"); lista.style.setProperty("--n", Math.max(4, jog.length));
     const larg = jog.length >= 5 ? 180 : 250;
     jog.forEach(p => {
@@ -592,7 +592,8 @@ const CSS_CARDS = `
 .qt-trama{position:absolute;inset:0;opacity:calc(.9*var(--a));background-image:radial-gradient(circle,var(--c2l) 0 4px,rgba(0,0,0,.45) 5px,transparent 8px),linear-gradient(45deg,transparent 48.5%,rgba(0,0,0,.28) 49.5% 50.5%,transparent 51.5%),linear-gradient(-45deg,transparent 48.5%,rgba(0,0,0,.28) 49.5% 50.5%,transparent 51.5%),radial-gradient(ellipse at 50% 0,rgba(255,255,255,.16),transparent 70%);background-size:96px 96px;background-position:48px 48px,0 0,0 0,0 48px}
 .qt-escbox{position:absolute;top:22px;width:306px;height:306px;border-radius:50%;background:radial-gradient(circle at 50% 35%,#fff 0%,#f1f3f6 62%,#cfd4db 100%);box-shadow:0 0 0 8px var(--c2),0 0 0 12px rgba(255,255,255,.55),0 14px 30px rgba(0,0,0,.55);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;z-index:2}
 .qt-a .qt-escbox{left:34px}.qt-b .qt-escbox{right:34px}
-.qt-esc{width:72%;height:72%;object-fit:contain;filter:drop-shadow(0 6px 10px rgba(0,0,0,.3))}
+.qt-esc{width:100%;height:100%;object-fit:cover;border-radius:50%;filter:drop-shadow(0 6px 10px rgba(0,0,0,.3))}
+.qt-escbox.com-esc{overflow:hidden}
 .qt-ini{font-family:Anton,Impact,sans-serif;font-weight:400;font-size:150px;line-height:1;color:var(--c1d)}
 .qt-eqnome{max-width:250px;font-family:Anton,Impact,sans-serif;font-weight:400;text-transform:uppercase;color:#1c2027;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.1}
 .qt-jogs{position:absolute;top:0;bottom:0;display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:18px;z-index:1}
