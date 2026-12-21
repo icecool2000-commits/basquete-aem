@@ -11,7 +11,7 @@ import * as C from "./torneio-core.js";
 
 // estilo do card lateral e do matchup: "tv" = card de transmissão (cantos arredondados) | "fig" = figurinha (moldura prata chanfrada)
 export const ESTILOS = [["tv", "TV (clássico)"], ["fig", "Figurinha"]];
-export const MODELOS = [["lt", "Tarja inferior"], ["lat", "Card lateral (destaque)"], ["mu", "Matchup (frente a frente)"]]; // + "eq" (equipes x equipes: VS / placar final), mostrado pelos botões próprios do painel
+export const MODELOS = [["lt", "Tarja inferior"], ["lat", "Card lateral (destaque)"], ["mu", "Matchup (frente a frente)"]]; // + "eq" (equipes x equipes: VS / placar final) e "qt" (quinteto em quadra / quarteto na piscina), mostrados pelos botões próprios do painel
 // listas por esporte: definirEsporte("biribol" | "basquete") troca o que o painel e o overlay oferecem
 const LISTAS = {
   basquete: { STATS: [["PTS", "Pontos"], ["3PT", "Cestas de 3"], ["2PT", "Cestas de 2"], ["LL", "Lances livres"], ["AST", "Assistências"], ["TOC", "Tocos"], ["REB", "Rebotes"], ["RO", "Rebotes ofensivos"], ["RD", "Rebotes defensivos"], ["ROU", "Roubadas de bola"], ["FAL", "Faltas"]],
@@ -127,6 +127,7 @@ export function desenhar(card, stats) {
   const moldura = () => fig ? [el("i", "nc-moldura"), el("i", "nc-fundo"), el("i", "nc-faixas")] : [];
   if (m === "pat") return oferecimento(raiz, card);
   if (m === "eq") return comOf(equipes(raiz, card, moldura), card);
+  if (m === "qt") return quinteto(raiz, card);
   if (!ps.length) return raiz;
   if (m === "mu" && ps.length > 1) return comOf(matchup(raiz, card, ps, st, stats || [], moldura), card);
   const p = ps[0], s0 = (stats || [])[0];
@@ -239,6 +240,31 @@ function equipes(raiz, card, moldura) {
   raiz.append(topo, lado("a"), centro, lado("b"));
   return raiz;
 }
+// quinteto em quadra (basquete) / quarteto na piscina (biribol), no estilo "Quinteto titular" da TV: uma faixa por equipe,
+// escudo num círculo e os atletas lado a lado com foto, número e nome. card.t = {tit, sub, a:{nome,escudo,c1,c2,jog:[{pid,nome,num,foto,z,x,y,cap}]}, b}
+function quinteto(raiz, card) {
+  const t = card.t || {}, al = alfaDe(card); raiz.style.setProperty("--a", al);
+  const topo = el("div", "qt-topo"); topo.append(caber(el("b", "qt-tit", card.rot || t.tit || "Quinteto titular"), 128, 1700)); if (t.sub) topo.append(el("small", "qt-sub", t.sub));
+  raiz.append(topo);
+  ["a", "b"].forEach(l => {
+    const x = t[l] || {}, jog = (x.jog || []).filter(Boolean), f = el("div", "qt-faixa qt-" + l); f.style.cssText = varsCor(x, al);
+    const esc = el("div", "qt-escbox");
+    if (x.escudo) { const i = el("img", "qt-esc"); i.alt = ""; i.src = x.escudo; esc.append(i); } else esc.append(el("b", "qt-ini", (x.nome || "?").trim().slice(0, 1).toUpperCase()));
+    esc.append(caber(el("span", "qt-eqnome", x.nome || ""), 26, 300));
+    const lista = el("div", "qt-jogs"); lista.style.setProperty("--n", Math.max(4, jog.length));
+    const larg = jog.length >= 5 ? 180 : 250;
+    jog.forEach(p => {
+      const c = el("div", "qt-jog"), [pn, un] = partes(p.nome), pl = el("div", "qt-placa"), nn = el("div", "qt-nn");
+      pl.append(el("b", "qt-num", p.num != null && p.num !== "" ? String(p.num) : "–"));
+      nn.append(el("span", "qt-pn", pn || ""), caber(el("b", "qt-un", un), 40, larg)); pl.append(nn);
+      c.append(foto(p, "qt-foto"), pl); if (p.cap) c.append(el("i", "qt-cap", "C"));
+      lista.append(c);
+    });
+    f.append(el("i", "qt-trama"), el("i", "nc-brilho"), esc, lista);
+    raiz.append(f);
+  });
+  return raiz;
+}
 // atualiza só os números (sem redesenhar nem animar)
 export function atualizarValores(raiz, card, stats) {
   (card.p || []).forEach((p, i) => { if (!p) return; const s = stats[i]; if (!s) return;
@@ -256,7 +282,7 @@ export function atualizarValores(raiz, card, stats) {
    4) fim do jogo: card lateral do cestinha (12 s), matchup dos cestinhas de cada equipe (12 s) e dos capitães (12 s).
    O card manual (Mostrar na live) tem prioridade: enquanto ele está na tela, os automáticos não aparecem. */
 export const AUTO_PADRAO = { on: false, ini: true, pts: true, q30: true, fim: true };
-export const AUTO_DUR = { eq: 12, cap: 20, dest: 12, pt: 8, q: 12, fim: 12, placar: 15, pat: 8 };
+export const AUTO_DUR = { eq: 12, qt: 14, cap: 20, dest: 12, pt: 8, q: 12, fim: 12, placar: 15, pat: 8 };
 const ROT_CESTA = { 1: "Lance livre convertido", 2: "Cesta de 2", 3: "Cesta de 3" };
 const nomeQ = q => !q ? "" : /^S\d/.test(q) ? "do " + q.slice(1) + "º set" : /^P/.test(q) ? "da prorrogação" + (q === "P1" ? "" : " " + q.slice(1)) : "do " + q.replace("Q", "º quarto");
 // o = { J, chave, agora, cfg, lado(pid) → "a"|"b", capitaes:{a,b}, destaques:{a,b}|null, num(pid), pats (há patrocinador para a abertura) }  →  item na tela | null
@@ -275,6 +301,7 @@ export function criarAuto() {
     fila = []; atual = null; pend = null;
     const c = o.capitaes || {}, d = o.destaques || {};
     fila.push({ ...item("eq", [], "Hoje tem jogo", AUTO_DUR.eq, "ini"), eq: "vs" });
+    if (o.qt) fila.push(item("qt", [], "", AUTO_DUR.qt, "ini")); // quinteto titular (basquete) / quarteto titular (biribol), quando a formação já está na súmula
     if (o.pats) fila.push(item("pat", [], "Oferecimento", AUTO_DUR.pat, "ini"));
     if (c.a && c.b) fila.push(item("mu", [c.a, c.b], "Capitães", AUTO_DUR.cap, "ini"));
     if (d.a && d.b) fila.push(item("mu", [d.a, d.b], "Destaques das equipes", AUTO_DUR.dest, "ini"));
@@ -351,7 +378,19 @@ export function criarAuto() {
 const EASE = "cubic-bezier(.2,.85,.25,1)";
 const anim = (e, kf, o) => e ? e.animate(kf, { fill: "both", easing: EASE, ...o }) : null;
 export function entrar(raiz) {
-  const m = raiz.classList.contains("nc-lat") ? "lat" : raiz.classList.contains("nc-mu") ? "mu" : "lt", q = s => raiz.querySelector(s), qa = s => [...raiz.querySelectorAll(s)];
+  const m = raiz.classList.contains("nc-qt") ? "qt" : raiz.classList.contains("nc-lat") ? "lat" : raiz.classList.contains("nc-mu") ? "mu" : "lt", q = s => raiz.querySelector(s), qa = s => [...raiz.querySelectorAll(s)];
+  if (m === "qt") {
+    anim(q(".qt-topo"), [{ transform: "translateY(-120px)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 600 });
+    anim(q(".qt-a"), [{ transform: "translateX(-110%)" }, { transform: "translateX(1.5%)", offset: .8 }, { transform: "none" }], { duration: 800, delay: 150 });
+    anim(q(".qt-b"), [{ transform: "translateX(110%)" }, { transform: "translateX(-1.5%)", offset: .8 }, { transform: "none" }], { duration: 800, delay: 350 });
+    qa(".qt-escbox").forEach((e, i) => anim(e, [{ transform: "scale(.2) rotate(-30deg)", opacity: 0 }, { transform: "scale(1.1) rotate(4deg)", opacity: 1, offset: .7 }, { transform: "none", opacity: 1 }], { duration: 750, delay: 700 + i * 250 }));
+    ["a", "b"].forEach((l, k) => [...raiz.querySelectorAll(".qt-" + l + " .qt-jog")].forEach((e, i) => {
+      anim(e.querySelector(".nc-fw"), [{ transform: "translateY(80px)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 560, delay: 900 + k * 250 + i * 120 });
+      anim(e.querySelector(".qt-placa"), [{ transform: "translateY(40px) scaleY(.4)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 460, delay: 980 + k * 250 + i * 120 });
+      anim(e.querySelector(".qt-cap"), [{ transform: "scale(0)" }, { transform: "scale(1.3)", offset: .6 }, { transform: "none" }], { duration: 420, delay: 1500 + k * 250 + i * 120 });
+    }));
+    return;
+  }
   if (m === "lt") {
     anim(raiz, [{ clipPath: "inset(-400px 100% -200px -200px)" }, { clipPath: "inset(-400px -200px -200px -200px)" }], { duration: 650, fill: "backwards" });
     anim(q(".lt-foto .nc-fw"), [{ transform: "translateY(70px)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 600, delay: 260 });
@@ -391,8 +430,8 @@ export function entrar(raiz) {
   anim(q(".lt-pat"), [{ transform: "translateX(-40px)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 480, delay: 820 });
 }
 export function sair(raiz) {
-  const m = raiz.classList.contains("nc-lat") ? "lat" : raiz.classList.contains("nc-mu") ? "mu" : "lt";
-  const kf = m === "lt" ? [{ clipPath: "inset(-400px -200px -200px -200px)", opacity: 1 }, { clipPath: "inset(-400px -200px -200px 100%)", opacity: .6 }]
+  const m = raiz.classList.contains("nc-qt") ? "qt" : raiz.classList.contains("nc-lat") ? "lat" : raiz.classList.contains("nc-mu") ? "mu" : "lt";
+  const kf = m === "qt" ? [{ transform: "none", opacity: 1 }, { transform: "scale(.96)", opacity: 0 }] : m === "lt" ? [{ clipPath: "inset(-400px -200px -200px -200px)", opacity: 1 }, { clipPath: "inset(-400px -200px -200px 100%)", opacity: .6 }]
     : m === "lat" ? [{ transform: "none", opacity: 1 }, { transform: "translateX(-120%)", opacity: 0 }]
     : [{ transform: "translate(-50%,-50%)", opacity: 1 }, { transform: "translate(-50%,-50%) scale(.92)", opacity: 0 }];
   const gv = m === "lt" && raiz.querySelector(".lt-gav-in");
@@ -543,6 +582,30 @@ const CSS_CARDS = `
 .eq-placar b.lider{color:#fff;text-shadow:0 0 30px rgba(255,255,255,.35)}
 .eq-placar span{font-size:60px;color:#8e959f}
 .eq-sets{margin-top:18px;font:600 30px Oswald,sans-serif;letter-spacing:.08em;color:#e3e7ec}
+/* quinteto/quarteto em quadra: tela inteira, título grande e uma faixa acolchoada por equipe */
+.nc-qt{left:0;top:0;width:1920px;height:1080px}
+.qt-topo{position:absolute;left:0;right:0;top:46px;text-align:center;line-height:1}
+.qt-tit{display:inline-block;font-family:Anton,Impact,sans-serif;font-weight:400;text-transform:uppercase;letter-spacing:.02em;line-height:1;background:linear-gradient(180deg,#fff 0%,#f2f4f7 45%,#aeb5bf 55%,#fff 100%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 6px 10px rgba(0,0,0,.75))}
+.qt-sub{display:block;margin-top:10px;font:600 28px Oswald,sans-serif;letter-spacing:.3em;text-transform:uppercase;color:#e3e7ec;text-shadow:0 2px 8px rgba(0,0,0,.8)}
+.qt-faixa{position:absolute;left:36px;right:36px;height:350px;overflow:hidden;background:linear-gradient(180deg,var(--c1l) 0%,var(--c1) 40%,var(--c1d) 100%);border-top:4px solid rgba(222,190,110,calc(.95*var(--a)));border-bottom:4px solid rgba(222,190,110,calc(.95*var(--a)));box-shadow:0 18px 40px rgba(0,0,0,calc(.55*var(--a)))}
+.qt-a{top:282px}.qt-b{top:668px}
+.qt-trama{position:absolute;inset:0;opacity:calc(.9*var(--a));background-image:radial-gradient(circle,rgba(230,196,110,.95) 0 4px,rgba(0,0,0,.45) 5px,transparent 8px),linear-gradient(45deg,transparent 48.5%,rgba(0,0,0,.28) 49.5% 50.5%,transparent 51.5%),linear-gradient(-45deg,transparent 48.5%,rgba(0,0,0,.28) 49.5% 50.5%,transparent 51.5%),radial-gradient(ellipse at 50% 0,rgba(255,255,255,.16),transparent 70%);background-size:96px 96px;background-position:48px 48px,0 0,0 0,0 48px}
+.qt-escbox{position:absolute;top:22px;width:306px;height:306px;border-radius:50%;background:radial-gradient(circle at 50% 35%,#fff 0%,#f1f3f6 62%,#cfd4db 100%);box-shadow:0 0 0 8px var(--c2),0 0 0 12px rgba(255,255,255,.55),0 14px 30px rgba(0,0,0,.55);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;z-index:2}
+.qt-a .qt-escbox{left:34px}.qt-b .qt-escbox{right:34px}
+.qt-esc{width:72%;height:72%;object-fit:contain;filter:drop-shadow(0 6px 10px rgba(0,0,0,.3))}
+.qt-ini{font-family:Anton,Impact,sans-serif;font-weight:400;font-size:150px;line-height:1;color:var(--c1d)}
+.qt-eqnome{max-width:250px;font-family:Anton,Impact,sans-serif;font-weight:400;text-transform:uppercase;color:#1c2027;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.1}
+.qt-jogs{position:absolute;top:0;bottom:0;display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:18px;z-index:1}
+.qt-a .qt-jogs{left:372px;right:26px}.qt-b .qt-jogs{left:26px;right:372px}
+.qt-jog{position:relative;height:100%}
+.qt-foto{position:absolute;left:4%;right:4%;top:18px;bottom:96px}
+.qt-foto .nc-img{height:100%}
+.qt-placa{position:absolute;left:0;right:0;bottom:16px;height:84px;display:flex;align-items:center;gap:12px;padding:0 14px 0 12px;background:linear-gradient(180deg,var(--c1l),var(--c1) 70%);border-top:3px solid rgba(255,255,255,calc(.55*var(--a)));box-shadow:0 -6px 18px rgba(0,0,0,calc(.35*var(--a)))}
+.qt-num{flex:none;min-width:58px;height:58px;padding:0 6px;display:flex;align-items:center;justify-content:center;border-radius:4px;background:#fff;color:#14171c;font-family:Anton,Impact,sans-serif;font-weight:400;font-size:36px;box-shadow:0 3px 8px rgba(0,0,0,.35)}
+.qt-nn{display:flex;flex-direction:column;min-width:0;line-height:1;text-shadow:0 2px 6px rgba(0,0,0,.55)}
+.qt-pn{font:600 23px Oswald,sans-serif;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qt-un{font-family:Anton,Impact,sans-serif;font-weight:400;text-transform:uppercase;white-space:nowrap;line-height:1.05}
+.qt-cap{position:absolute;right:10px;top:34px;width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,#ffe47a,#f1b80d 60%,#c98d00);color:#1a1300;font:400 26px Anton,Impact,sans-serif;font-style:normal;box-shadow:0 4px 12px rgba(0,0,0,.5)}
 .nc-mu{left:50%;top:52%;transform:translate(-50%,-50%);width:1560px;height:760px;display:grid;grid-template-columns:500px 1fr 500px;align-items:end}
 .mu-topo{position:absolute;left:50%;top:-78px;transform:translateX(-50%);text-align:center;white-space:nowrap}
 .mu-topo b{display:block;font-size:64px;letter-spacing:.04em;text-transform:uppercase;background:linear-gradient(180deg,#fff 0%,#eef1f5 45%,#a8b0bb 55%,#fff 100%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 4px 6px rgba(0,0,0,.7))}

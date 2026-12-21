@@ -101,7 +101,7 @@ let PAT = null; try { PAT = await import("./patrocinio.js?v=" + "20261210a"); } 
 // cards de jogadores: &so=card (só os cards, fonte separada em tela cheia) ou &card=1 (junto com o placar)
 const qs = new URLSearchParams(location.search), COM_CARD = qs.get("so") === "card" || qs.get("card") === "1";
 // ?v= no import: o navegador do PRISM guarda arquivos em cache por muito tempo; mudou cards.js, suba VER_CARDS
-const VER_CARDS = "20261218a";
+const VER_CARDS = "20261220a";
 let K = null; if (COM_CARD) { try { K = await import("./cards.js?v=" + VER_CARDS); } catch (e) { try { K = await import("./js/cards.js?v=" + VER_CARDS); } catch (e2) { console.error(e2); } } }
 const q = new URLSearchParams(location.search), APP = q.get("app") || "biribol";
 // &tx=2: segunda transmissão ao mesmo tempo (ex.: Piscina 2) = documento ao_vivo/{app}-tx2
@@ -128,8 +128,9 @@ if (COM_CARD && K) { K.instalarEstilo(); document.body.classList.add("com-card")
 // (ou sozinho depois de "dur" segundos); os números acompanham a súmula/mesa do jogo em destaque em tempo real
 function pintarCard() {
   if (!palcoCard) return;
-  const man = E && E.card, manVivo = !!(man && man.on && ((man.p || []).length || man.modelo === "eq") && (!man.dur || Date.now() < (man.em || 0) + man.dur * 1000));
-  const ca = rodarAuto(), c = decorar(manVivo ? (man.modelo === "eq" ? eqManual(man) : man) : ca), vivo = manVivo || !!ca;
+  const man = E && E.card, mq = man && man.on && man.modelo === "qt" ? qtManual(man) : null;
+  const manVivo = !!(man && man.on && ((man.p || []).length || man.modelo === "eq" || (mq && mq.t)) && (!man.dur || Date.now() < (man.em || 0) + man.dur * 1000));
+  const ca = rodarAuto(), c = decorar(manVivo ? (man.modelo === "eq" ? eqManual(man) : mq || man) : ca), vivo = manVivo || !!ca;
   if (!vivo) { if (cardEl) { const e = cardEl; cardEl = null; cardVer = null; cardAtual = null; K.sair(e); } return; }
   cardAtual = c;
   const st = (c.p || []).map(p => p && J && K.temStats(J, p.pid) ? K.statsJogo(J, p.pid) : null);
@@ -255,6 +256,34 @@ function timesCard(tipo) {
 }
 // card manual de equipes: o desenho refaz quando chegam o jogo, os escudos ou o placar (rev muda junto)
 function eqManual(man) { const t = timesCard(man.eq); return { ...man, t, rev: man.rev + ":" + (t ? [t.a.nome, t.b.nome, !!t.a.escudo, !!t.b.escudo, t.pa, t.pb, t.venc, t.a.c1, t.b.c1].join("|") : "-") }; }
+// quinteto em quadra (basquete: mesa da súmula, simulação ou jogadores do placar à mão) / quarteto na piscina (biribol: rodízio do set)
+function timesQt() {
+  torneioCards(); if (!J) return null;
+  const bir = !J.periodos && Array.isArray(J.sets);
+  let ids = null, numDe = () => null, nomeDe = () => "";
+  if (bir) {
+    const rz = J.rodizio, i = rz ? R.setComFormacao(rz, Math.max(0, (J.sets || []).length - 1)) : -1; if (i < 0) return null;
+    const est = R.estado(rz, i); ids = { a: [...((est.pos || {}).a || [])], b: [...((est.pos || {}).b || [])] };
+    numDe = id => rz.atl && rz.atl[id] ? rz.atl[id].num : null; nomeDe = id => rz.atl && rz.atl[id] ? rz.atl[id].nome : "";
+  } else {
+    const est = J.mesa ? BQ.estado(J) : J.mjog ? BQ.estadoManual(J.mjog) : null; if (!est) return null;
+    ids = { a: [...((est.quadra || {}).a || [])], b: [...((est.quadra || {}).b || [])] };
+    ["a", "b"].forEach(l => { if (!ids[l].length && J.mesa && J.mesa.ini && (J.mesa.ini[l] || []).length) ids[l] = [...J.mesa.ini[l]]; });
+    if (J.mjog) numDe = id => BQ.numManual(J.mjog, id);
+  }
+  ids.a = ids.a.filter(Boolean); ids.b = ids.b.filter(Boolean);
+  if (!ids.a.length && !ids.b.length) return null;
+  const cap = capitaes() || {}, comeco = bir ? !(J.sets || []).some(x => x && (x.a || x.b)) : !(J.periodos || []).some(x => x && (x.a || x.b));
+  const lado = l => { const eq = eqDoLado(l), c = coresLado(l);
+    return { nome: (eq && eq.nome) || (l === "a" ? E.nomeA : E.nomeB) || "", escudo: (eq && eq.escudo) || (l === "a" ? E.escudoA : E.escudoB) || null, c1: c[0], c2: c[1],
+      jog: ids[l].map(pid => { const x = infoAtl(pid) || {}; pedirFotoA(pid); const f = fotosA[pid] || {};
+        const n = J.nums && J.nums[pid] != null ? J.nums[pid] : (numDe(pid) ?? x.num ?? null);
+        return { pid, nome: x.nome || nomeDe(pid) || "", num: n, foto: f.foto || fotoMan(pid), z: f.z ?? 1, x: f.x ?? 0, y: f.y ?? 0, cap: !!cap[l] && cap[l] === pid }; }) }; };
+  return { tit: (bir ? "Quarteto " : "Quinteto ") + (comeco ? "titular" : bir ? "na piscina" : "em quadra"),
+    sub: [E.torneioNome || (Tc && Tc.nome) || E.rotulo || "", J.faseNome || ""].filter(Boolean).join(" · "), a: lado("a"), b: lado("b") };
+}
+const qtChave = t => t ? t.tit + "|" + ["a", "b"].map(l => t[l].jog.map(p => p.pid + ":" + p.num + (p.foto ? "f" : "") + (p.cap ? "c" : "")).join(",") + t[l].c1 + !!t[l].escudo + t[l].nome).join("|") : "-";
+function qtManual(man) { const t = timesQt(); return { ...man, t, rot: t ? t.tit : "", rev: man.rev + ":" + qtChave(t) }; }
 let fotosPedidas = "";
 function rodarAuto() {
   const cfg = E && E.cardAuto;
@@ -262,8 +291,9 @@ function rodarAuto() {
   torneioCards();
   const ch = chaveAuto();
   if (ch && fotosPedidas !== ch) { fotosPedidas = ch; idsDoJogo().forEach(pedirFotoA); }
-  const it = motor.passo({ J, chave: ch, agora: Date.now(), cfg, lado: id => (infoAtl(id) || {}).lado, capitaes: capitaes(), destaques: ch ? destaques() : null, ids: idsDoJogo(), pats: !!(PAT && PAT.ativos("abertura").length) });
+  const it = motor.passo({ J, chave: ch, agora: Date.now(), cfg, lado: id => (infoAtl(id) || {}).lado, capitaes: capitaes(), destaques: ch ? destaques() : null, qt: !!(ch && timesQt()), ids: idsDoJogo(), pats: !!(PAT && PAT.ativos("abertura").length) });
   if (!it) { autoItem = autoCard = null; return null; }
+  if (it.modelo === "qt") { const t = timesQt(); autoItem = it; autoCard = t ? { on: true, modelo: "qt", estilo: cfg.estilo || "tv", transp: cfg.transp || 0, rot: t.tit, st: [], dur: 0, ver: "auto" + it.id, rev: "auto" + it.id + ":" + qtChave(t), em: it.em, p: [], t } : null; return autoCard; }
   const rev = "auto" + it.id + ":" + fotosRev;
   if (autoItem === it && autoCard && autoCard.rev === rev) return autoCard;
   autoItem = it;

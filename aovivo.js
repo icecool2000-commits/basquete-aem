@@ -1213,6 +1213,13 @@ function montarTx(ctx) {
     try { await setDoc(refEstado, { card, atualizado: agora }, { merge: true }); toast(tipo === "fim" ? "Placar final das equipes na tela (15 s)." : "VS das equipes na tela (12 s)."); }
     catch (e) { console.error(e); toast("Não deu para mostrar. Verifique se você está logado como editor."); }
   }
+  // quinteto em quadra (basquete) / quarteto na piscina (biribol): o overlay monta com quem está em quadra/na piscina no jogo em destaque
+  async function mostrarQuinteto() {
+    const agora = Date.now(), card = { on: true, modelo: "qt", estilo: cd.estilo || "tv", transp: cd.transp || 0, rot: "", st: [], p: [], dur: 14, ver: agora, rev: agora, em: agora };
+    try { await setDoc(refEstado, { card, atualizado: agora }, { merge: true });
+      toast((esporte === "biribol" ? "Quarteto na piscina" : "Quinteto em quadra") + " na tela (14 s)." + (esporte === "biribol" ? " Aparece quando a formação do set está cadastrada no rodízio." : " Aparece quando os titulares/quem está em quadra estão marcados na mesa.")); }
+    catch (e) { console.error(e); toast("Não deu para mostrar. Verifique se você está logado como editor."); }
+  }
   async function ocultarCard() {
     try { await setDoc(refEstado, { card: { on: false, em: Date.now() } }, { merge: true }); toast("Card saindo da tela."); }
     catch (e) { console.error(e); toast("Não deu para ocultar."); }
@@ -1313,6 +1320,7 @@ function montarTx(ctx) {
         h("button", { type: "button", class: "danger", onclick: ocultarCard }, "■ Ocultar card"),
         h("button", { type: "button", class: "ghost", onclick: () => mostrarEquipes("vs") }, "🆚 VS das equipes"),
         h("button", { type: "button", class: "ghost", onclick: () => mostrarEquipes("fim") }, "🏁 Placar final"),
+        h("button", { type: "button", class: "ghost", onclick: mostrarQuinteto }, esporte === "biribol" ? "🏐 Quarteto na piscina" : "⛹ Quinteto em quadra"),
         cardNoAr() && h("button", { type: "button", class: "ghost", onclick: () => mostrarCard(false) }, "Atualizar sem animar"),
         h("button", { type: "button", class: "ghost", onclick: () => { const e = cdPrev && cdPrev.firstChild; if (e) { e.classList.remove("nc-sem-anim"); e.getAnimations({ subtree: true }).forEach(a => a.cancel()); K.entrar(e); } } }, "Testar animação")),
       h("details", { class: "av-ov" }, h("summary", { text: "Link dos cards para o PRISM / OBS" }),
